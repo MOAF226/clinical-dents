@@ -64,6 +64,65 @@ const MIGRACOES: string[] = [
     registro_id INTEGER,
     detalhe TEXT
   );
+  `,
+  // Fase 2: prontuário
+  `
+  CREATE TABLE procedimentos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    categoria TEXT NOT NULL DEFAULT '',
+    preco REAL NOT NULL DEFAULT 0,
+    duracao INTEGER NOT NULL DEFAULT 30,
+    ativo INTEGER NOT NULL DEFAULT 1
+  );
+
+  CREATE TABLE odontograma_itens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    paciente_id INTEGER NOT NULL REFERENCES pacientes(id),
+    dente INTEGER NOT NULL,
+    faces TEXT NOT NULL DEFAULT '',
+    condicao TEXT,
+    procedimento_id INTEGER REFERENCES procedimentos(id),
+    situacao TEXT NOT NULL,
+    observacao TEXT,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    realizado_em TEXT,
+    removido INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX idx_odonto_paciente ON odontograma_itens(paciente_id);
+
+  CREATE TABLE evolucoes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    paciente_id INTEGER NOT NULL REFERENCES pacientes(id),
+    texto TEXT NOT NULL,
+    criada_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    finalizada_em TEXT,
+    hash TEXT,
+    adendo_de INTEGER REFERENCES evolucoes(id)
+  );
+  CREATE INDEX idx_evolucoes_paciente ON evolucoes(paciente_id, id);
+
+  -- Um registro finalizado nunca muda: correções viram adendos.
+  CREATE TRIGGER evolucao_imutavel BEFORE UPDATE ON evolucoes
+  WHEN OLD.finalizada_em IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'Evolução finalizada não pode ser alterada.'); END;
+  CREATE TRIGGER evolucao_sem_exclusao BEFORE DELETE ON evolucoes
+  WHEN OLD.finalizada_em IS NOT NULL
+  BEGIN SELECT RAISE(ABORT, 'Evolução finalizada não pode ser apagada.'); END;
+
+  CREATE TABLE anexos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    paciente_id INTEGER NOT NULL REFERENCES pacientes(id),
+    nome TEXT NOT NULL,
+    tipo TEXT NOT NULL,
+    tamanho INTEGER NOT NULL,
+    arquivo TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    descricao TEXT,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    removido INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX idx_anexos_paciente ON anexos(paciente_id);
   `
 ]
 

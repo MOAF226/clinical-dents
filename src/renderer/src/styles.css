@@ -144,3 +144,12 @@ table.tabela { width: 100%; border-collapse: collapse; }
 /* Anamnese */
 .pergunta { display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; padding: 10px 0; border-bottom: 1px solid var(--borda); align-items: center; }
 .pergunta .detalhe { grid-column: 1 / -1; }
+
+/* Anexos */
+.anexos { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-top: 14px; }
+.anexo { border: 1px solid var(--borda); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.anexo-previa { all: unset; cursor: pointer; height: 130px; border-radius: 8px; background: var(--fundo); display: grid; place-items: center; overflow: hidden; color: var(--cinza); font-weight: 600; }
+.anexo-previa img { width: 100%; height: 100%; object-fit: cover; }
+.anexo-nome { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anexo-desc { font-size: 12.5px; padding: 5px 8px; }
+.tabela input.celula, .tabela select.celula { padding: 5px 8px; font-size: 13px; }

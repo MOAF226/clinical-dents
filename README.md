@@ -3,7 +3,8 @@
 Sistema de gestão do consultório Clinical Dents: app instalável no Windows, que funciona sem internet.
 
 **Fase 1 (pronta):** pacientes com anamnese e alertas, agenda por dia e semana, backup automático criptografado.
-Próximas fases: prontuário com odontograma; orçamentos, financeiro e PDFs de receita e atestado; WhatsApp.
+**Fase 2 (pronta):** odontograma (permanente, decídua e mista, 5 faces), evolução clínica com finalização e adendo, anexos criptografados (radiografias, fotos, PDFs), tabela de procedimentos e preços.
+Próximas fases: orçamentos, financeiro e PDFs de receita e atestado; WhatsApp.
 
 ## Como rodar no Windows
 
@@ -27,7 +28,8 @@ Próximas fases: prontuário com odontograma; orçamentos, financeiro e PDFs de 
 | O quê | Onde |
 | --- | --- |
 | Banco de dados (criptografado) | `%APPDATA%\Clinical Dents\dados\clinical-dents.db` |
-| Backups automáticos | `Documentos\Clinical Dents\Backups` |
+| Anexos (criptografados) | `%APPDATA%\Clinical Dents\dados\anexos` |
+| Backups automáticos | `Documentos\Clinical Dents\Backups` (anexos na subpasta `anexos`) |
 | Cópia na nuvem | Pasta escolhida em Backup (OneDrive ou Google Drive) |
 
 A senha criada no primeiro acesso criptografa o banco e todos os backups. **Sem ela não há como recuperar os dados.**
@@ -42,6 +44,7 @@ A senha criada no primeiro acesso criptografa o banco e todos os backups. **Sem 
 ## Regras do prontuário (LGPD e CFO)
 
 - Pacientes nunca são apagados, só inativados (guarda mínima de 20 anos, Lei 13.787/2018).
+- Evoluções finalizadas não podem ser alteradas nem apagadas (bloqueio no próprio banco); correções viram adendos. Cada uma tem uma assinatura (hash) conferida ao abrir.
 - Consultas não são apagadas, só canceladas. Cada anamnese nova é uma versão; as anteriores ficam guardadas.
 - Tudo que muda é registrado na tabela `auditoria`.
 - O sistema se bloqueia após 15 minutos sem uso.

@@ -1,9 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'fs'
-import { join } from 'path'
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
+import { basename, dirname, join } from 'path'
+import { createHash } from 'crypto'
 import { abrirBanco, bancoExiste, trocarSenha, type DB } from './db'
 import { Repo } from './repo'
 import { fazerBackup, listarBackups } from './backup'
+import { cifrarArquivo, decifrarArquivo, espelharAnexos, limparPasta } from './anexos'
 import type { EstadoApp, EstadoBackup } from '@shared/types'
 
 // Datas, horas e corretor ortográfico em português, qualquer que seja o idioma do Windows.
@@ -13,6 +15,9 @@ app.commandLine.appendSwitch('lang', 'pt-BR')
 
 const pastaDados = join(app.getPath('userData'), 'dados')
 const caminhoBanco = join(pastaDados, 'clinical-dents.db')
+const pastaAnexos = join(pastaDados, 'anexos')
+// Cópias decifradas, só enquanto o sistema está aberto; apagadas ao bloquear e ao sair.
+const pastaTemp = join(app.getPath('temp'), 'clinical-dents-abertos')
 const pastaBackupLocal = join(app.getPath('documents'), 'Clinical Dents', 'Backups')
 
 let db: DB | null = null
@@ -37,7 +42,7 @@ function pastasBackup(): string[] {
 
 function executarBackup(sufixo = ''): string {
   if (!db || !repo) throw new Error('O sistema está bloqueado.')
-  fazerBackup(db, caminhoBanco, pastasBackup(), sufixo)
+  fazerBackup(db, caminhoBanco, pastasBackup(), sufixo, pastaAnexos)
   const agora = new Date().toISOString()
   repo.salvarConfiguracoes({ backup_ultimo: agora })
   return agora
@@ -71,6 +76,7 @@ function fechar(): void {
   db?.close()
   db = null
   repo = null
+  limparPasta(pastaTemp)
 }
 
 // ---------- IPC ----------
@@ -91,7 +97,22 @@ const METODOS_REPO = new Set([
   'salvarAgendamento',
   'mudarStatus',
   'excluirBloqueio',
-  'aniversariantes'
+  'aniversariantes',
+  'listarProcedimentos',
+  'salvarProcedimento',
+  'odontograma',
+  'adicionarItens',
+  'mudarSituacaoItem',
+  'removerItem',
+  'evolucoes',
+  'salvarRascunho',
+  'excluirRascunho',
+  'finalizarEvolucao',
+  'criarAdendo',
+  'verificarEvolucoes',
+  'listarAnexos',
+  'descreverAnexo',
+  'removerAnexo'
 ])
 
 function registrarIpc(): void {
@@ -192,8 +213,62 @@ function registrarIpc(): void {
     fechar()
     for (const s of ['-wal', '-shm']) rmSync(caminhoBanco + s, { force: true })
     copyFileSync(arquivo, caminhoBanco)
+    // Traz os anexos cifrados guardados junto do backup.
+    espelharAnexos(join(dirname(arquivo), 'anexos'), pastaAnexos)
     aoAbrir(abrirBanco(caminhoBanco, senha))
     return estado()
+  })
+
+  ipcMain.handle('anexos:adicionar', async (_e, pacienteId: number) => {
+    const r = exigirRepo()
+    const escolha = await dialog.showOpenDialog(janela!, {
+      title: 'Escolha os arquivos (radiografias, fotos, PDFs)',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: 'Imagens e documentos', extensions: ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'pdf', 'dcm', 'doc', 'docx', 'txt'] },
+        { name: 'Todos os arquivos', extensions: ['*'] }
+      ]
+    })
+    if (escolha.canceled) return []
+    const chave = r.chaveAnexos()
+    return escolha.filePaths.map((f) => {
+      const c = cifrarArquivo(f, pastaAnexos, chave)
+      return r.registrarAnexo({ paciente_id: pacienteId, nome: basename(f), ...c })
+    })
+  })
+
+  function lerAnexo(id: number): { dados: Buffer; nome: string; tipo: string } {
+    const r = exigirRepo()
+    const a = r.arquivoDoAnexo(id)
+    const dados = decifrarArquivo(join(pastaAnexos, a.arquivo), r.chaveAnexos())
+    if (createHash('sha256').update(dados).digest('hex') !== a.hash) {
+      throw new Error('O arquivo deste anexo está corrompido. Restaure um backup.')
+    }
+    return { dados, nome: a.nome, tipo: a.tipo }
+  }
+
+  ipcMain.handle('anexos:abrir', async (_e, id: number) => {
+    const { dados, nome } = lerAnexo(id)
+    const destino = join(pastaTemp, String(id))
+    mkdirSync(destino, { recursive: true })
+    const caminho = join(destino, nome.replace(/[<>:"/\\|?*]/g, '_'))
+    writeFileSync(caminho, dados)
+    const erro = await shell.openPath(caminho)
+    if (erro) throw new Error(erro)
+  })
+
+  ipcMain.handle('anexos:miniatura', (_e, id: number) => {
+    const { dados, tipo } = lerAnexo(id)
+    if (!tipo.startsWith('image/') || dados.length > 15 * 1024 * 1024) return null
+    return `data:${tipo};base64,${dados.toString('base64')}`
+  })
+
+  ipcMain.handle('anexos:exportar', async (_e, id: number) => {
+    const { dados, nome } = lerAnexo(id)
+    const r = await dialog.showSaveDialog(janela!, { defaultPath: nome })
+    if (r.canceled || !r.filePath) return false
+    writeFileSync(r.filePath, dados)
+    return true
   })
 
   ipcMain.handle('shell:abrirPasta', (_e, pasta: string) => shell.openPath(pasta))

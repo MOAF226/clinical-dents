@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Configuracoes as Cfg, HorarioDia } from '@shared/types'
 import { api } from '../lib/api'
 import { DIAS_SEMANA } from '../lib/formato'
+import { ProcedimentosConfig } from '../components/ProcedimentosConfig'
 
 export function Configuracoes() {
   const [c, setC] = useState<Cfg | null>(null)
@@ -140,6 +141,8 @@ export function Configuracoes() {
           </tbody>
         </table>
       </div>
+
+      <ProcedimentosConfig />
 
       <div className="cartao">
         <h3>Senha do sistema</h3>

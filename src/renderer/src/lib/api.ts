@@ -1,4 +1,11 @@
 import type {
+  Anexo,
+  Evolucao,
+  OdontogramaItem,
+  OdontogramaItemInput,
+  Procedimento,
+  ProcedimentoInput,
+  SituacaoItem,
   Agendamento,
   AgendamentoInput,
   Anamnese,
@@ -26,6 +33,12 @@ interface ApiBruta {
     removerPastaExtra(): Promise<void>
     escolherArquivo(): Promise<string | null>
     restaurar(arquivo: string, senha: string): Promise<EstadoApp>
+  }
+  anexos: {
+    adicionar(pacienteId: number): Promise<Anexo[]>
+    abrir(id: number): Promise<void>
+    miniatura(id: number): Promise<string | null>
+    exportar(id: number): Promise<boolean>
   }
   abrirPasta(pasta: string): Promise<string>
 }
@@ -79,6 +92,30 @@ export const api = {
   excluirBloqueio: (id: number) => r<void>('excluirBloqueio', id),
   aniversariantes: (mes: number) =>
     r<{ id: number; nome: string; nascimento: string; whatsapp: string | null }[]>('aniversariantes', mes),
+
+  listarProcedimentos: (incluirInativos = false) => r<Procedimento[]>('listarProcedimentos', incluirInativos),
+  salvarProcedimento: (d: ProcedimentoInput, id?: number) => r<Procedimento>('salvarProcedimento', d, id),
+  odontograma: (pacienteId: number) => r<OdontogramaItem[]>('odontograma', pacienteId),
+  adicionarItens: (pacienteId: number, itens: OdontogramaItemInput[]) =>
+    r<OdontogramaItem[]>('adicionarItens', pacienteId, itens),
+  mudarSituacaoItem: (id: number, s: SituacaoItem) => r<void>('mudarSituacaoItem', id, s),
+  removerItem: (id: number) => r<void>('removerItem', id),
+  evolucoes: (pacienteId: number) => r<Evolucao[]>('evolucoes', pacienteId),
+  salvarRascunho: (pacienteId: number, texto: string, id?: number) =>
+    r<Evolucao>('salvarRascunho', pacienteId, texto, id),
+  excluirRascunho: (id: number) => r<void>('excluirRascunho', id),
+  finalizarEvolucao: (id: number) => r<Evolucao>('finalizarEvolucao', id),
+  criarAdendo: (id: number, texto: string) => r<Evolucao>('criarAdendo', id, texto),
+  verificarEvolucoes: (pacienteId: number) => r<number[]>('verificarEvolucoes', pacienteId),
+  listarAnexos: (pacienteId: number) => r<Anexo[]>('listarAnexos', pacienteId),
+  descreverAnexo: (id: number, d: string) => r<void>('descreverAnexo', id, d),
+  removerAnexo: (id: number) => r<void>('removerAnexo', id),
+  anexos: {
+    adicionar: (pacienteId: number) => chamar<Anexo[]>(window.api.anexos.adicionar(pacienteId)),
+    abrir: (id: number) => chamar<void>(window.api.anexos.abrir(id)),
+    miniatura: (id: number) => chamar<string | null>(window.api.anexos.miniatura(id)),
+    exportar: (id: number) => chamar<boolean>(window.api.anexos.exportar(id))
+  },
 
   backup: {
     estado: () => chamar<EstadoBackup>(window.api.backup.estado()),

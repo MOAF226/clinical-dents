@@ -5,8 +5,11 @@ import { PERGUNTAS_ANAMNESE, calcularAlertas } from '@shared/anamnese'
 import { api } from '../lib/api'
 import { dataBR, dataHoraBR, idade } from '../lib/formato'
 import { PacienteForm } from '../components/PacienteForm'
+import { Odontograma } from '../components/Odontograma'
+import { Evolucoes } from '../components/Evolucoes'
+import { Anexos } from '../components/Anexos'
 
-type Aba = 'dados' | 'anamnese' | 'consultas'
+type Aba = 'dados' | 'anamnese' | 'odontograma' | 'evolucao' | 'anexos' | 'consultas'
 
 export function PacienteDetalhe(props: { id: number; voltar: () => void }) {
   const [p, setP] = useState<Paciente | null>(null)
@@ -86,6 +89,15 @@ export function PacienteDetalhe(props: { id: number; voltar: () => void }) {
         <button className={aba === 'anamnese' ? 'ativo' : ''} onClick={() => setAba('anamnese')}>
           Anamnese {!anamnese && <span className="selo alerta">pendente</span>}
         </button>
+        <button className={aba === 'odontograma' ? 'ativo' : ''} onClick={() => setAba('odontograma')}>
+          Odontograma
+        </button>
+        <button className={aba === 'evolucao' ? 'ativo' : ''} onClick={() => setAba('evolucao')}>
+          Evolução
+        </button>
+        <button className={aba === 'anexos' ? 'ativo' : ''} onClick={() => setAba('anexos')}>
+          Anexos
+        </button>
         <button className={aba === 'consultas' ? 'ativo' : ''} onClick={() => setAba('consultas')}>
           Consultas ({consultas.length})
         </button>
@@ -120,6 +132,12 @@ export function PacienteDetalhe(props: { id: number; voltar: () => void }) {
           }}
         />
       )}
+
+      {aba === 'odontograma' && (
+        <Odontograma pacienteId={p.id} idade={p.nascimento ? Number(idade(p.nascimento).split(' ')[0]) : null} />
+      )}
+      {aba === 'evolucao' && <Evolucoes pacienteId={p.id} />}
+      {aba === 'anexos' && <Anexos pacienteId={p.id} />}
 
       {aba === 'consultas' && (
         <div className="cartao" style={{ padding: 0 }}>

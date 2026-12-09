@@ -1,5 +1,13 @@
+import { createHash, randomBytes } from 'crypto'
 import type { DB } from './db'
 import type {
+  Anexo,
+  Evolucao,
+  OdontogramaItem,
+  OdontogramaItemInput,
+  Procedimento,
+  ProcedimentoInput,
+  SituacaoItem,
   Agendamento,
   AgendamentoInput,
   Anamnese,
@@ -10,6 +18,7 @@ import type {
   PacienteResumo
 } from '@shared/types'
 import { calcularAlertas } from '@shared/anamnese'
+import { PROCEDIMENTOS_PADRAO } from '@shared/odonto'
 
 const CONFIG_PADRAO: Configuracoes = {
   consultorio_nome: 'Clinical Dents',
@@ -33,6 +42,9 @@ const CONFIG_PADRAO: Configuracoes = {
   backup_ultimo: ''
 }
 
+// Configurações que nunca saem do processo principal.
+const CHAVES_INTERNAS = new Set(['chave_anexos'])
+
 const CAMPOS_PACIENTE = [
   'nome',
   'cpf',
@@ -49,7 +61,20 @@ const CAMPOS_PACIENTE = [
 ] as const
 
 export class Repo {
-  constructor(private db: DB) {}
+  constructor(private db: DB) {
+    this.semearProcedimentos()
+  }
+
+  private semearProcedimentos(): void {
+    const n = (this.db.prepare('SELECT count(*) AS n FROM procedimentos').get() as { n: number }).n
+    if (n > 0) return
+    const stmt = this.db.prepare(
+      'INSERT INTO procedimentos (nome, categoria, preco, duracao, ativo) VALUES (?, ?, ?, ?, ?)'
+    )
+    this.db.transaction(() => {
+      for (const p of PROCEDIMENTOS_PADRAO) stmt.run(p.nome, p.categoria, p.preco, p.duracao, p.ativo)
+    })()
+  }
 
   private auditar(acao: string, tabela: string, id: number | null, detalhe?: unknown): void {
     this.db
@@ -66,6 +91,7 @@ export class Repo {
     }[]
     const cfg: Record<string, unknown> = { ...CONFIG_PADRAO }
     for (const l of linhas) {
+      if (CHAVES_INTERNAS.has(l.chave)) continue
       try {
         cfg[l.chave] = JSON.parse(l.valor)
       } catch {
@@ -80,7 +106,7 @@ export class Repo {
       'INSERT INTO configuracoes (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor'
     )
     this.db.transaction(() => {
-      for (const [k, v] of Object.entries(parcial)) stmt.run(k, JSON.stringify(v))
+      for (const [k, v] of Object.entries(parcial)) if (!CHAVES_INTERNAS.has(k)) stmt.run(k, JSON.stringify(v))
     })()
     return this.configuracoes()
   }
@@ -267,6 +293,198 @@ export class Repo {
       )
       .all(mes) as { id: number; nome: string; nascimento: string; whatsapp: string | null }[]
   }
+  // ---------- Procedimentos ----------
+
+  listarProcedimentos(incluirInativos = false): Procedimento[] {
+    return this.db
+      .prepare(`SELECT * FROM procedimentos WHERE (? = 1 OR ativo = 1) ORDER BY categoria, nome`)
+      .all(incluirInativos ? 1 : 0) as Procedimento[]
+  }
+
+  salvarProcedimento(d: ProcedimentoInput, id?: number): Procedimento {
+    if (!d.nome?.trim()) throw new Error('Informe o nome do procedimento.')
+    const valores = [d.nome.trim(), (d.categoria ?? '').trim(), Number(d.preco) || 0, Number(d.duracao) || 30, d.ativo ? 1 : 0]
+    let novoId = id
+    if (id) {
+      this.db
+        .prepare('UPDATE procedimentos SET nome = ?, categoria = ?, preco = ?, duracao = ?, ativo = ? WHERE id = ?')
+        .run(...valores, id)
+      this.auditar('atualizar', 'procedimentos', id)
+    } else {
+      novoId = Number(
+        this.db
+          .prepare('INSERT INTO procedimentos (nome, categoria, preco, duracao, ativo) VALUES (?, ?, ?, ?, ?)')
+          .run(...valores).lastInsertRowid
+      )
+      this.auditar('criar', 'procedimentos', novoId)
+    }
+    return this.db.prepare('SELECT * FROM procedimentos WHERE id = ?').get(novoId) as Procedimento
+  }
+
+  // ---------- Odontograma ----------
+
+  odontograma(pacienteId: number): OdontogramaItem[] {
+    return this.db
+      .prepare(
+        `SELECT o.*, p.nome AS procedimento_nome FROM odontograma_itens o
+         LEFT JOIN procedimentos p ON p.id = o.procedimento_id
+         WHERE o.paciente_id = ? AND o.removido = 0 ORDER BY o.dente, o.id`
+      )
+      .all(pacienteId) as OdontogramaItem[]
+  }
+
+  adicionarItens(pacienteId: number, itens: OdontogramaItemInput[]): OdontogramaItem[] {
+    const stmt = this.db.prepare(
+      `INSERT INTO odontograma_itens (paciente_id, dente, faces, condicao, procedimento_id, situacao, observacao, realizado_em)
+       VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'realizado' THEN datetime('now','localtime') END)`
+    )
+    this.db.transaction(() => {
+      for (const i of itens) {
+        if (!i.condicao && !i.procedimento_id) throw new Error('Escolha uma condição ou um procedimento.')
+        const r = stmt.run(
+          pacienteId,
+          i.dente,
+          i.faces ?? '',
+          i.condicao ?? null,
+          i.procedimento_id ?? null,
+          i.situacao,
+          normalizar(i.observacao),
+          i.situacao
+        )
+        this.auditar('criar', 'odontograma_itens', Number(r.lastInsertRowid))
+      }
+    })()
+    return this.odontograma(pacienteId)
+  }
+
+  mudarSituacaoItem(id: number, situacao: SituacaoItem): void {
+    this.db
+      .prepare(
+        `UPDATE odontograma_itens SET situacao = ?,
+         realizado_em = CASE WHEN ? = 'realizado' THEN datetime('now','localtime') ELSE NULL END WHERE id = ?`
+      )
+      .run(situacao, situacao, id)
+    this.auditar('situacao', 'odontograma_itens', id, { situacao })
+  }
+
+  /** Itens não são apagados de verdade: ficam marcados como removidos (auditoria). */
+  removerItem(id: number): void {
+    this.db.prepare('UPDATE odontograma_itens SET removido = 1 WHERE id = ?').run(id)
+    this.auditar('remover', 'odontograma_itens', id)
+  }
+
+  // ---------- Evolução clínica ----------
+
+  evolucoes(pacienteId: number): Evolucao[] {
+    return this.db
+      .prepare('SELECT * FROM evolucoes WHERE paciente_id = ? ORDER BY coalesce(finalizada_em, criada_em) DESC, id DESC')
+      .all(pacienteId) as Evolucao[]
+  }
+
+  salvarRascunho(pacienteId: number, texto: string, id?: number): Evolucao {
+    let novoId = id
+    if (id) {
+      this.db.prepare('UPDATE evolucoes SET texto = ? WHERE id = ? AND finalizada_em IS NULL').run(texto, id)
+    } else {
+      novoId = Number(
+        this.db.prepare('INSERT INTO evolucoes (paciente_id, texto) VALUES (?, ?)').run(pacienteId, texto).lastInsertRowid
+      )
+    }
+    return this.db.prepare('SELECT * FROM evolucoes WHERE id = ?').get(novoId) as Evolucao
+  }
+
+  excluirRascunho(id: number): void {
+    this.db.prepare('DELETE FROM evolucoes WHERE id = ? AND finalizada_em IS NULL').run(id)
+  }
+
+  finalizarEvolucao(id: number): Evolucao {
+    const e = this.db.prepare('SELECT * FROM evolucoes WHERE id = ?').get(id) as Evolucao | undefined
+    if (!e) throw new Error('Registro não encontrado.')
+    if (e.finalizada_em) return e
+    if (!e.texto.trim()) throw new Error('A evolução está vazia.')
+    const agora = (this.db.prepare(`SELECT datetime('now','localtime') AS t`).get() as { t: string }).t
+    const hash = hashEvolucao({ ...e, finalizada_em: agora })
+    this.db.prepare('UPDATE evolucoes SET finalizada_em = ?, hash = ? WHERE id = ?').run(agora, hash, id)
+    this.auditar('finalizar', 'evolucoes', id)
+    return this.db.prepare('SELECT * FROM evolucoes WHERE id = ?').get(id) as Evolucao
+  }
+
+  criarAdendo(id: number, texto: string): Evolucao {
+    const e = this.db.prepare('SELECT * FROM evolucoes WHERE id = ?').get(id) as Evolucao | undefined
+    if (!e?.finalizada_em) throw new Error('Só é possível fazer adendo de uma evolução finalizada.')
+    if (!texto.trim()) throw new Error('O adendo está vazio.')
+    const novo = Number(
+      this.db
+        .prepare('INSERT INTO evolucoes (paciente_id, texto, adendo_de) VALUES (?, ?, ?)')
+        .run(e.paciente_id, texto, id).lastInsertRowid
+    )
+    return this.finalizarEvolucao(novo)
+  }
+
+  /** Confere se as evoluções finalizadas não foram adulteradas fora do sistema. */
+  verificarEvolucoes(pacienteId: number): number[] {
+    return this.evolucoes(pacienteId)
+      .filter((e) => e.finalizada_em && e.hash !== hashEvolucao(e))
+      .map((e) => e.id)
+  }
+
+  // ---------- Anexos (metadados; o arquivo cifrado fica em disco) ----------
+
+  listarAnexos(pacienteId: number): Anexo[] {
+    return this.db
+      .prepare(
+        `SELECT id, paciente_id, nome, tipo, tamanho, descricao, criado_em FROM anexos
+         WHERE paciente_id = ? AND removido = 0 ORDER BY id DESC`
+      )
+      .all(pacienteId) as Anexo[]
+  }
+
+  registrarAnexo(a: { paciente_id: number; nome: string; tipo: string; tamanho: number; arquivo: string; hash: string }): Anexo {
+    const id = Number(
+      this.db
+        .prepare('INSERT INTO anexos (paciente_id, nome, tipo, tamanho, arquivo, hash) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(a.paciente_id, a.nome, a.tipo, a.tamanho, a.arquivo, a.hash).lastInsertRowid
+    )
+    this.auditar('criar', 'anexos', id)
+    return this.listarAnexos(a.paciente_id).find((x) => x.id === id)!
+  }
+
+  arquivoDoAnexo(id: number): { arquivo: string; nome: string; tipo: string; hash: string } {
+    const a = this.db.prepare('SELECT arquivo, nome, tipo, hash FROM anexos WHERE id = ?').get(id) as
+      | { arquivo: string; nome: string; tipo: string; hash: string }
+      | undefined
+    if (!a) throw new Error('Anexo não encontrado.')
+    return a
+  }
+
+  descreverAnexo(id: number, descricao: string): void {
+    this.db.prepare('UPDATE anexos SET descricao = ? WHERE id = ?').run(normalizar(descricao), id)
+  }
+
+  /** O arquivo cifrado continua guardado; o anexo só some da lista. */
+  removerAnexo(id: number): void {
+    this.db.prepare('UPDATE anexos SET removido = 1 WHERE id = ?').run(id)
+    this.auditar('remover', 'anexos', id)
+  }
+
+  /** Chave aleatória dos anexos, guardada dentro do banco (que já é cifrado pela senha). */
+  chaveAnexos(): Buffer {
+    const linha = this.db.prepare(`SELECT valor FROM configuracoes WHERE chave = 'chave_anexos'`).get() as
+      | { valor: string }
+      | undefined
+    if (linha) return Buffer.from(JSON.parse(linha.valor), 'hex')
+    const chave = randomBytes(32)
+    this.db
+      .prepare(`INSERT INTO configuracoes (chave, valor) VALUES ('chave_anexos', ?)`)
+      .run(JSON.stringify(chave.toString('hex')))
+    return chave
+  }
+}
+
+function hashEvolucao(e: Pick<Evolucao, 'paciente_id' | 'criada_em' | 'finalizada_em' | 'texto' | 'adendo_de'>): string {
+  return createHash('sha256')
+    .update([e.paciente_id, e.criada_em, e.finalizada_em, e.adendo_de ?? '', e.texto].join('\u0001'))
+    .digest('hex')
 }
 
 function normalizar<T>(v: T): T | null {

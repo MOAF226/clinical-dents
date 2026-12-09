@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync 
 import { basename, join } from 'path'
 import type { BackupInfo } from '@shared/types'
 import type { DB } from './db'
+import { espelharAnexos } from './anexos'
 
 const PREFIXO = 'clinical-dents_'
 const EXTENSAO = '.cdbak'
@@ -15,7 +16,13 @@ function carimbo(d = new Date()): string {
  * Copia o arquivo do banco (já criptografado com a senha do dentista) para cada pasta de destino.
  * better-sqlite3 é síncrono, então nenhuma escrita acontece durante a cópia.
  */
-export function fazerBackup(db: DB, caminhoBanco: string, pastas: string[], sufixo = ''): BackupInfo[] {
+export function fazerBackup(
+  db: DB,
+  caminhoBanco: string,
+  pastas: string[],
+  sufixo = '',
+  pastaAnexos?: string
+): BackupInfo[] {
   db.pragma('wal_checkpoint(TRUNCATE)')
   const nome = `${PREFIXO}${carimbo()}${sufixo}${EXTENSAO}`
   const feitos: BackupInfo[] = []
@@ -23,6 +30,8 @@ export function fazerBackup(db: DB, caminhoBanco: string, pastas: string[], sufi
     mkdirSync(pasta, { recursive: true })
     const destino = join(pasta, nome)
     copyFileSync(caminhoBanco, destino)
+    // Anexos cifrados: cópia incremental para <pasta>/anexos (o banco guarda a chave).
+    if (pastaAnexos) espelharAnexos(pastaAnexos, join(pasta, 'anexos'))
     const st = statSync(destino)
     feitos.push({ arquivo: destino, pasta, tamanho: st.size, criado_em: st.mtime.toISOString() })
     aplicarRetencao(pasta)

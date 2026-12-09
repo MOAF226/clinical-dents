@@ -114,3 +114,58 @@ export interface EstadoBackup {
 }
 
 export type EstadoApp = 'novo' | 'bloqueado' | 'aberto'
+
+// ---------- Fase 2: prontuário ----------
+
+export interface Procedimento {
+  id: number
+  nome: string
+  categoria: string
+  preco: number // reais
+  duracao: number // minutos
+  ativo: number
+}
+
+export type ProcedimentoInput = Omit<Procedimento, 'id'>
+
+export type Face = 'V' | 'L' | 'M' | 'D' | 'O'
+export type SituacaoItem = 'existente' | 'planejado' | 'realizado'
+
+export interface OdontogramaItem {
+  id: number
+  paciente_id: number
+  dente: number // FDI; 0 = boca toda / arcada
+  faces: string // letras de Face, ex.: "MOD"; vazio = dente inteiro
+  condicao: string | null
+  procedimento_id: number | null
+  procedimento_nome?: string | null
+  situacao: SituacaoItem
+  observacao: string | null
+  criado_em: string
+  realizado_em: string | null
+}
+
+export type OdontogramaItemInput = Pick<
+  OdontogramaItem,
+  'dente' | 'faces' | 'condicao' | 'procedimento_id' | 'situacao' | 'observacao'
+>
+
+export interface Evolucao {
+  id: number
+  paciente_id: number
+  texto: string
+  criada_em: string
+  finalizada_em: string | null
+  hash: string | null
+  adendo_de: number | null
+}
+
+export interface Anexo {
+  id: number
+  paciente_id: number
+  nome: string
+  tipo: string // mime
+  tamanho: number
+  descricao: string | null
+  criado_em: string
+}

@@ -15,6 +15,12 @@ const api = {
     escolherArquivo: () => ipcRenderer.invoke('backup:escolherArquivo'),
     restaurar: (arquivo: string, senha: string) => ipcRenderer.invoke('backup:restaurar', arquivo, senha)
   },
+  anexos: {
+    adicionar: (pacienteId: number) => ipcRenderer.invoke('anexos:adicionar', pacienteId),
+    abrir: (id: number) => ipcRenderer.invoke('anexos:abrir', id),
+    miniatura: (id: number) => ipcRenderer.invoke('anexos:miniatura', id),
+    exportar: (id: number) => ipcRenderer.invoke('anexos:exportar', id)
+  },
   abrirPasta: (pasta: string) => ipcRenderer.invoke('shell:abrirPasta', pasta)
 }
 
