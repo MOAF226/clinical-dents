@@ -1,0 +1,20 @@
+appId: br.com.clinicaldents.app
+productName: Clinical Dents
+directories:
+  buildResources: build
+files:
+  - '!**/.vscode/*'
+  - '!src/*'
+  - '!electron.vite.config.*'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!{README.md,PLANO.md}'
+asarUnpack:
+  - '**/*.node'
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  shortcutName: Clinical Dents
+npmRebuild: true

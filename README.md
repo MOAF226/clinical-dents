@@ -1,0 +1,48 @@
+# Clinical Dents
+
+Sistema de gestão do consultório Clinical Dents: app instalável no Windows, que funciona sem internet.
+
+**Fase 1 (pronta):** pacientes com anamnese e alertas, agenda por dia e semana, backup automático criptografado.
+Próximas fases: prontuário com odontograma; orçamentos, financeiro e PDFs de receita e atestado; WhatsApp.
+
+## Como rodar no Windows
+
+1. Instale o [Node.js 22 LTS](https://nodejs.org) (marque a opção de instalar as ferramentas de compilação, se o instalador oferecer).
+2. Abra o PowerShell nesta pasta e rode:
+
+   ```
+   npm install
+   npm run dev
+   ```
+
+   O `npm install` baixa o Electron e prepara o banco de dados para ele (pode levar alguns minutos).
+3. Para gerar o instalador (`dist\Clinical Dents Setup.exe`):
+
+   ```
+   npm run dist
+   ```
+
+## Onde ficam os dados
+
+| O quê | Onde |
+| --- | --- |
+| Banco de dados (criptografado) | `%APPDATA%\Clinical Dents\dados\clinical-dents.db` |
+| Backups automáticos | `Documentos\Clinical Dents\Backups` |
+| Cópia na nuvem | Pasta escolhida em Backup (OneDrive ou Google Drive) |
+
+A senha criada no primeiro acesso criptografa o banco e todos os backups. **Sem ela não há como recuperar os dados.**
+
+## Estrutura
+
+- `src/main` – processo principal: banco SQLite criptografado (`db.ts`), consultas (`repo.ts`), backup (`backup.ts`).
+- `src/preload` – ponte segura entre a tela e o banco.
+- `src/renderer` – telas em React (agenda, pacientes, backup, configurações).
+- `src/shared` – tipos e perguntas da anamnese.
+
+## Regras do prontuário (LGPD e CFO)
+
+- Pacientes nunca são apagados, só inativados (guarda mínima de 20 anos, Lei 13.787/2018).
+- Consultas não são apagadas, só canceladas. Cada anamnese nova é uma versão; as anteriores ficam guardadas.
+- Tudo que muda é registrado na tabela `auditoria`.
+- O sistema se bloqueia após 15 minutos sem uso.
+- Como o sistema não tem certificação SBIS/NGS2, documentos com valor legal devem ser impressos e assinados.
