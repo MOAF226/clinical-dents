@@ -197,3 +197,9 @@ button.cor { all: unset; cursor: pointer; width: 26px; height: 26px; border-radi
 .acordo.sel { border-color: var(--azul); background: var(--azul-claro); }
 .acordo input { margin-top: 3px; }
 .grade > label.campo > input, .grade > label.campo > select { width: 100%; min-width: 0; }
+.chips-dentista { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--borda); }
+.chip { font: inherit; font-size: 13px; display: inline-flex; align-items: center; gap: 2px; padding: 6px 12px; border-radius: 999px; border: 1.5px solid var(--borda); background: #fff; cursor: pointer; color: var(--texto); }
+.chip:hover { border-color: var(--cor); }
+.chip.sel { border-color: var(--cor); background: color-mix(in srgb, var(--cor) 12%, white); font-weight: 600; }
+.ag-dentista { font-size: 11px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ag-dentista .bolinha { width: 7px; height: 7px; margin-right: 4px; }

@@ -93,6 +93,9 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
   const hoje = dataISO(agora)
   const colunas = `64px repeat(${dias.length}, 1fr)`
   const titularId = profissionais.find((p) => p.acordo === 'titular')?.id
+  const profDe = (ag: Agendamento) => profissionais.find((p) => p.id === (ag.profissional_id ?? titularId))
+  const corDe = (ag: Agendamento): string => profDe(ag)?.cor ?? '#1d4d9f'
+  const nomeDe = (ag: Agendamento): string => (profDe(ag)?.nome ?? '').split(' ').slice(0, 2).join(' ')
   const visiveis = itens.filter(
     (i) =>
       (mostrarCancelados || i.status !== 'cancelado') &&
@@ -201,19 +204,26 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
                       style={{
                         top: top + 1,
                         height: altura,
-                        ...(ag.profissional_cor && profissionais.length > 1 && ag.status !== 'cancelado'
-                          ? { boxShadow: `inset 4px 0 0 ${ag.profissional_cor}` }
+                        ...(profissionais.length > 1 && ag.status !== 'cancelado' && !(ag.tipo === 'bloqueio' && !ag.profissional_id)
+                          ? { borderLeftColor: corDe(ag), borderLeftWidth: 5 }
                           : {})
                       }}
-                      title={[ag.paciente_nome, ag.paciente_alertas, ag.observacao].filter(Boolean).join('\n')}
+                      title={[ag.paciente_nome, profissionais.length > 1 ? nomeDe(ag) : '', ag.paciente_alertas, ag.observacao].filter(Boolean).join('\n')}
                       onClick={() => setEditar({ agendamento: ag })}
                     >
+                      {profissionais.length > 1 && altura <= 34 && !(ag.tipo === 'bloqueio' && !ag.profissional_id) && (
+                        <span className="bolinha" style={{ background: corDe(ag), width: 7, height: 7, marginRight: 4 }} title={nomeDe(ag)} />
+                      )}
                       <b>{ag.inicio.slice(11, 16)}</b>{' '}
                       {ag.tipo === 'bloqueio' ? ag.observacao || 'Bloqueado' : ag.paciente_nome}
-                      {ag.profissional_id && ag.profissional_nome && profissionais.length > 1 && (
-                        <span className="suave"> · {ag.profissional_nome.split(' ').slice(0, 2).join(' ')}</span>
-                      )}
+
                       {ag.paciente_alertas && <span className="alerta-ponto" title={ag.paciente_alertas}> ⚠</span>}
+                      {profissionais.length > 1 && altura > 34 && !(ag.tipo === 'bloqueio' && !ag.profissional_id) && (
+                        <div className="ag-dentista">
+                          <span className="bolinha" style={{ background: corDe(ag) }} />
+                          {nomeDe(ag)}
+                        </div>
+                      )}
                       {altura > 34 && ag.tipo !== 'bloqueio' && (
                         <div className="suave" style={{ textTransform: 'capitalize' }}>
                           {ag.tipo}
@@ -263,6 +273,7 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
         <AgendamentoForm
           agendamento={editar.agendamento}
           inicio={editar.inicio}
+          profissionalPadrao={filtroDentista === 'todos' || filtroDentista === titularId ? null : filtroDentista}
           duracaoPadrao={cfg.duracao_padrao}
           consultorio={cfg.consultorio_nome}
           aoFechar={() => setEditar(null)}

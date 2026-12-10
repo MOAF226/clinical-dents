@@ -17,6 +17,33 @@ export function useProfissionais(): Profissional[] {
   return lista
 }
 
+/** Escolha do dentista em botões coloridos (formulário da agenda). */
+export function ChipsProfissional(props: { valor: number | null | undefined; aoMudar: (id: number | null) => void; rotulo: string }) {
+  const todos = useProfissionais()
+  if (todos.length < 2) return null
+  const titular = todos.find((p) => p.acordo === 'titular')
+  const atual = props.valor ?? titular?.id
+  return (
+    <div className="chips-dentista">
+      <span className="suave pequeno">{props.rotulo}</span>
+      <div className="linha" style={{ flexWrap: 'wrap' }}>
+        {todos.map((p) => (
+          <button
+            key={p.id}
+            type="button"
+            className={`chip ${atual === p.id ? 'sel' : ''}`}
+            style={{ ['--cor' as string]: p.cor }}
+            onClick={() => props.aoMudar(p.id === titular?.id ? null : p.id)}
+          >
+            <span className="bolinha" style={{ background: p.cor }} />
+            {p.nome}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /**
  * Escolha do dentista. Só aparece quando há mais de um na equipe.
  * `valor` null = titular. `filtro` limita a lista (ex.: só quem recebe pelo consultório).
