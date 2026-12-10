@@ -82,3 +82,14 @@ O código fica em github.com/MOAF226/clinical-dents (privado). Para instalar a v
 - Perfis: cada pessoa tem login (usuarios.json ao lado do banco guarda a chave do banco cifrada com a senha de cada um, scrypt + AES-GCM).
   Administrador e Desenvolvedor veem tudo e gerenciam Usuários; Secretária não vê prontuário clínico, equipe, configurações, backup nem Carnê-Leão.
   Banco antigo (uma senha só): na primeira entrada cria-se o primeiro login com a mesma senha. A auditoria registra o usuário.
+
+## 0.8.0
+
+- Rede do consultório (Configurações › Rede do consultório). O computador da recepção liga a "central": guarda o banco
+  e atende os outros computadores pela rede local em HTTPS (porta 47321; descoberta automática por UDP 47322).
+  O certificado é gerado na primeira vez (dados\central-certificado.json); o notebook confere o código de 6 dígitos
+  mostrado na recepção e passa a aceitar só aquele certificado.
+- No notebook (modo cliente) nada de paciente fica gravado: só dados\rede.json. Cada pessoa entra com o próprio login,
+  as permissões são conferidas na central e a auditoria registra quem fez. Backup só na recepção.
+- Com a central ligada, fechar a janela esconde o app perto do relógio (o banco continua aberto para o notebook) e o
+  Clinical Dents abre sozinho quando o Windows liga. Na primeira vez o Firewall do Windows pede permissão: Permitir (redes privadas).

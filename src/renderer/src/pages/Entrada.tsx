@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import type { EstadoApp, Perfil, UsuarioPublico } from '@shared/types'
+import type { EstadoApp, EstadoRede, Perfil, UsuarioPublico } from '@shared/types'
 import { ROTULO_PERFIL } from '@shared/types'
 import { LOGO_SIMBOLO } from '@shared/marca'
 import { api } from '../lib/api'
+import { ParearCentral } from '../components/Rede'
 
 const ULTIMO = 'ultimo-usuario'
 
@@ -17,14 +18,28 @@ export function Entrada(props: { estado: EstadoApp; aoEntrar: (e: EstadoApp) => 
   const [entendi, setEntendi] = useState(false)
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(false)
+  const [rede, setRede] = useState<EstadoRede | null>(null)
+  const [semCentral, setSemCentral] = useState('')
+  const [pareando, setPareando] = useState(false)
+  const [tentativa, setTentativa] = useState(0)
+
+  useEffect(() => {
+    api.rede.estado().then(setRede)
+  }, [props.estado])
 
   useEffect(() => {
     if (modo !== 'bloqueado') return
-    api.usuariosEntrada().then((l) => {
-      setUsuarios(l)
-      if (!l.some((u) => u.usuario === login) && l[0]) setLogin(l[0].usuario)
-    })
-  }, [modo])
+    setSemCentral('')
+    api
+      .usuariosEntrada()
+      .then((l) => {
+        setUsuarios(l)
+        if (!l.some((u) => u.usuario === login) && l[0]) setLogin(l[0].usuario)
+      })
+      .catch((e) => setSemCentral((e as Error).message))
+  }, [modo, tentativa, rede?.modo])
+
+  const cliente = rede?.modo === 'cliente' ? rede.central : null
 
   async function enviar(e: FormEvent): Promise<void> {
     e.preventDefault()
@@ -80,8 +95,27 @@ export function Entrada(props: { estado: EstadoApp; aoEntrar: (e: EstadoApp) => 
           <h1>Clinical Dents</h1>
         </div>
 
-        {modo === 'bloqueado' && (
+        {modo === 'bloqueado' && semCentral && (
+          <div className="grade">
+            <div className="aviso">{semCentral}</div>
+            <button type="button" className="btn primario" style={{ justifyContent: 'center' }} onClick={() => setTentativa((t) => t + 1)}>
+              Tentar de novo
+            </button>
+            <button
+              type="button"
+              className="btn pequeno"
+              onClick={async () => {
+                if (confirm('Parar de usar os dados da recepção neste computador?')) props.aoEntrar(await api.rede.desconectar())
+              }}
+            >
+              Parar de usar a recepção neste computador
+            </button>
+          </div>
+        )}
+
+        {modo === 'bloqueado' && !semCentral && (
           <>
+            {cliente && <p className="pequeno suave selo-rede-entrada">Usando os dados da recepção ({cliente.nome})</p>}
             <p className="suave" style={{ marginTop: 0 }}>Quem está entrando?</p>
             <div className="quem">
               {usuarios.map((u) => (
@@ -141,10 +175,18 @@ export function Entrada(props: { estado: EstadoApp; aoEntrar: (e: EstadoApp) => 
             {erro}
           </div>
         )}
-        <button className="btn primario" disabled={carregando} style={{ justifyContent: 'center', width: '100%', marginTop: 16 }}>
-          {modo === 'bloqueado' ? 'Entrar' : 'Criar meu login e entrar'}
-        </button>
+        {!(modo === 'bloqueado' && semCentral) && (
+          <button className="btn primario" disabled={carregando} style={{ justifyContent: 'center', width: '100%', marginTop: 16 }}>
+            {modo === 'bloqueado' ? 'Entrar' : 'Criar meu login e entrar'}
+          </button>
+        )}
+        {modo === 'novo' && (
+          <button type="button" className="btn" style={{ justifyContent: 'center', width: '100%', marginTop: 8 }} onClick={() => setPareando(true)}>
+            Usar os dados do computador da recepção
+          </button>
+        )}
       </form>
+      {pareando && <ParearCentral aoFechar={() => setPareando(false)} aoParear={props.aoEntrar} />}
     </div>
   )
 }

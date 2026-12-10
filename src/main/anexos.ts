@@ -28,7 +28,17 @@ export function cifrarArquivo(
 ): { arquivo: string; hash: string; tamanho: number; tipo: string } {
   const st = statSync(origem)
   if (st.size > LIMITE_BYTES) throw new Error('Arquivo maior que 50 MB.')
-  const dados = readFileSync(origem)
+  return cifrarDados(readFileSync(origem), origem, pastaAnexos, chave)
+}
+
+/** Igual a cifrarArquivo, para o conteúdo que chega de outro computador pela rede. */
+export function cifrarDados(
+  dados: Buffer,
+  nome: string,
+  pastaAnexos: string,
+  chave: Buffer
+): { arquivo: string; hash: string; tamanho: number; tipo: string } {
+  if (dados.length > LIMITE_BYTES) throw new Error('Arquivo maior que 50 MB.')
   const iv = randomBytes(12)
   const c = createCipheriv('aes-256-gcm', chave, iv)
   const cifrado = Buffer.concat([iv, c.update(dados), c.final(), c.getAuthTag()])
@@ -38,8 +48,8 @@ export function cifrarArquivo(
   return {
     arquivo,
     hash: createHash('sha256').update(dados).digest('hex'),
-    tamanho: st.size,
-    tipo: TIPOS[extname(origem).toLowerCase()] ?? 'application/octet-stream'
+    tamanho: dados.length,
+    tipo: TIPOS[extname(nome).toLowerCase()] ?? 'application/octet-stream'
   }
 }
 

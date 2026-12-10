@@ -222,3 +222,32 @@ button.cor { all: unset; cursor: pointer; width: 26px; height: 26px; border-radi
 .lateral .usuario-atual { display: flex; align-items: center; gap: 10px; padding: 8px 10px; font-size: 13px; color: #fff; }
 .lateral .usuario-atual .avatar { width: 28px; height: 28px; background: rgba(255,255,255,0.18); font-size: 13px; }
 .lateral .usuario-atual small { display: block; opacity: 0.7; font-size: 11px; }
+
+/* Rede do consultório */
+.selo-rede {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.75);
+  padding: 6px 12px;
+}
+.selo-rede .luz {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34c37b;
+  box-shadow: 0 0 0 3px rgba(52, 195, 123, 0.2);
+}
+.selo-rede .luz.apagada {
+  background: #e5484d;
+  box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.2);
+}
+.selo-rede-entrada {
+  margin: 0 0 8px;
+}
+.codigo-rede {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+  color: var(--azul);
+}

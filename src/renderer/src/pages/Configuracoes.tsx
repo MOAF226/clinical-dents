@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { AgendaOnlineConfig, Configuracoes as Cfg, EstadoAgendaOnline, HorarioDia } from '@shared/types'
+import type { AgendaOnlineConfig, Configuracoes as Cfg, EstadoAgendaOnline, EstadoApp, EstadoRede, HorarioDia } from '@shared/types'
 import { api } from '../lib/api'
 import { DIAS_SEMANA, mascararCPF } from '../lib/formato'
 import { ProcedimentosConfig } from '../components/ProcedimentosConfig'
+import { RedeConsultorio } from '../components/Rede'
 import { MODELOS_PADRAO, ROTULOS_MENSAGEM, VARIAVEIS, type TipoMensagem } from '@shared/mensagens'
 
-export function Configuracoes() {
+export function Configuracoes(props: { aoMudarRede: (r: EstadoRede) => void; aoSairDaRede: (e: EstadoApp) => void }) {
   const [c, setC] = useState<Cfg | null>(null)
   const [msg, setMsg] = useState('')
   const [online, setOnline] = useState<EstadoAgendaOnline | null>(null)
@@ -250,6 +251,8 @@ export function Configuracoes() {
           ficar mais de 3 dias desligado, a página para de mostrar horários até ele voltar.
         </p>
       </div>
+
+      <RedeConsultorio aoMudarRede={props.aoMudarRede} aoSairDaRede={props.aoSairDaRede} />
 
       <ProcedimentosConfig />
 

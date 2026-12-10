@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { EstadoApp, UsuarioPublico } from '@shared/types'
+import type { EstadoApp, EstadoRede, UsuarioPublico } from '@shared/types'
 import { ROTULO_PERFIL } from '@shared/types'
 import { SessaoContexto } from './lib/sessao'
 import { Usuarios } from './pages/Usuarios'
@@ -35,10 +35,12 @@ export default function App() {
   const [pendentes, setPendentes] = useState<{ total: number; resumo: string }>({ total: 0, resumo: '' })
   const [sessao, setSessao] = useState<UsuarioPublico | null>(null)
   const [trocandoSenha, setTrocandoSenha] = useState(false)
+  const [rede, setRede] = useState<EstadoRede>({ modo: 'local' })
 
   useEffect(() => {
     if (estado !== 'aberto') return setSessao(null)
     api.sessao().then(setSessao)
+    api.rede.estado().then(setRede)
     setTela({ nome: 'agenda' })
   }, [estado])
 
@@ -99,7 +101,15 @@ export default function App() {
   }, [estado, tela.nome])
 
   // Clique na notificação do Windows leva para a tela indicada.
-  useEffect(() => api.aoAviso('navegar', (nome) => setTela({ nome } as Tela)), [])
+  // 'bloquear': a central encerrou a entrada deste computador, ou a janela da central foi escondida.
+  useEffect(
+    () =>
+      api.aoAviso('navegar', (nome) => {
+        if (nome === 'bloquear') void api.estado().then(setEstado)
+        else setTela({ nome } as Tela)
+      }),
+    []
+  )
 
   async function bloquear(): Promise<void> {
     setEstado(await api.bloquear())
@@ -141,10 +151,20 @@ export default function App() {
         {item('mensagens', 'Mensagens', '💬')}
         {item('financeiro', 'Financeiro', '💰')}
         {gestor && item('equipe', 'Equipe', '🩺')}
-        {gestor && item('backup', 'Backup', '💾')}
+        {gestor && rede.modo !== 'cliente' && item('backup', 'Backup', '💾')}
         {gestor && item('usuarios', 'Usuários', '👥')}
         {gestor && item('configuracoes', 'Configurações', '⚙️')}
         <div className="rodape">
+          {rede.modo === 'cliente' && (
+            <div className="selo-rede" title={`Os dados ficam no computador ${rede.central.nome} (${rede.central.endereco}).`}>
+              <span className="luz" /> Usando os dados da recepção
+            </div>
+          )}
+          {rede.modo === 'servidor' && (
+            <div className="selo-rede" title="Os outros computadores do consultório usam os dados deste.">
+              <span className={`luz ${rede.servidor.ativo ? '' : 'apagada'}`} /> Central do consultório
+            </div>
+          )}
           <button className="item usuario-atual" onClick={() => setTrocandoSenha(true)} title="Trocar minha senha">
             <span className="avatar">{sessao.nome.replace(/^(dr|dra)\.?\s+/i, '').charAt(0).toUpperCase()}</span>
             <span>
@@ -172,8 +192,8 @@ export default function App() {
         {tela.nome === 'mensagens' && <Mensagens abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}
         {tela.nome === 'financeiro' && <Financeiro abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}
         {tela.nome === 'equipe' && gestor && <Equipe />}
-        {tela.nome === 'backup' && gestor && <Backup aoRestaurar={setEstado} />}
-        {tela.nome === 'configuracoes' && gestor && <Configuracoes />}
+        {tela.nome === 'backup' && gestor && rede.modo !== 'cliente' && <Backup aoRestaurar={setEstado} />}
+        {tela.nome === 'configuracoes' && gestor && <Configuracoes aoMudarRede={setRede} aoSairDaRede={setEstado} />}
         {tela.nome === 'usuarios' && gestor && <Usuarios />}
       </main>
       {trocandoSenha && <MinhaSenha aoFechar={() => setTrocandoSenha(false)} />}

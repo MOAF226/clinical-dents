@@ -170,6 +170,21 @@ export interface EstadoBackup {
 // novo: sem banco · legado: banco de antes dos perfis (uma senha só) · bloqueado: pede login · aberto
 export type EstadoApp = 'novo' | 'legado' | 'bloqueado' | 'aberto'
 
+/** Rede do consultório: este computador sozinho, como central (recepção) ou usando a central. */
+export type EstadoRede =
+  | { modo: 'local' }
+  | {
+      modo: 'servidor'
+      servidor: { ativo: boolean; nome: string; enderecos: string[]; porta: number; codigo: string; conectados: number; erro: string | null }
+    }
+  | { modo: 'cliente'; central: { nome: string; endereco: string } }
+
+export interface CentralAchada {
+  endereco: string
+  porta: number
+  nome: string
+}
+
 // ---------- Perfis de acesso ----------
 
 export type Perfil = 'admin' | 'secretaria' | 'desenvolvedor'

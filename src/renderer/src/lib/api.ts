@@ -33,6 +33,8 @@ import type {
   Configuracoes,
   EstadoApp,
   EstadoBackup,
+  EstadoRede,
+  CentralAchada,
   Paciente,
   PacienteInput,
   PacienteResumo,
@@ -79,6 +81,14 @@ interface ApiBruta {
   agendaOnline: {
     estado(): Promise<EstadoAgendaOnline>
     sincronizar(): Promise<EstadoAgendaOnline>
+  }
+  rede: {
+    estado(): Promise<EstadoRede>
+    ligarCentral(): Promise<EstadoRede>
+    desligarCentral(): Promise<EstadoRede>
+    procurar(): Promise<CentralAchada[]>
+    parear(endereco: string, codigo: string): Promise<EstadoApp>
+    desconectar(): Promise<EstadoApp>
   }
   aoAviso(canal: 'agenda-online:novas' | 'navegar', fn: (dado: unknown) => void): () => void
 }
@@ -222,6 +232,14 @@ export const api = {
   agendaOnline: {
     estado: () => chamar<EstadoAgendaOnline>(window.api.agendaOnline.estado()),
     sincronizar: () => chamar<EstadoAgendaOnline>(window.api.agendaOnline.sincronizar())
+  },
+  rede: {
+    estado: () => chamar<EstadoRede>(window.api.rede.estado()),
+    ligarCentral: () => chamar<EstadoRede>(window.api.rede.ligarCentral()),
+    desligarCentral: () => chamar<EstadoRede>(window.api.rede.desligarCentral()),
+    procurar: () => chamar<CentralAchada[]>(window.api.rede.procurar()),
+    parear: (endereco: string, codigo: string) => chamar<EstadoApp>(window.api.rede.parear(endereco, codigo)),
+    desconectar: () => chamar<EstadoApp>(window.api.rede.desconectar())
   },
   aoAviso: (canal: 'agenda-online:novas' | 'navegar', fn: (dado: unknown) => void) => window.api.aoAviso(canal, fn),
 
