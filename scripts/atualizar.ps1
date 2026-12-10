@@ -1,4 +1,4 @@
-# Atualiza o Clinical Dents a partir do GitHub: baixa o código novo, gera o instalador e instala.
+﻿# Atualiza o Clinical Dents a partir do GitHub: baixa o código novo, gera o instalador e instala.
 # Uso: clique com o botão direito > "Executar com o PowerShell" (ou rode na pasta do projeto).
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
