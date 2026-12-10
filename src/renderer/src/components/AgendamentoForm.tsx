@@ -6,6 +6,7 @@ import { DIAS_SEMANA, dataBR, deISO, linkWhatsApp, minutos, somarMinutos } from 
 import { Modal } from './Modal'
 import { PacienteForm } from './PacienteForm'
 import { ChipsProfissional } from './SeletorProfissional'
+import { confirmarPedidoNoWhatsApp } from '../lib/online'
 
 const TIPOS = ['consulta', 'avaliação', 'retorno', 'urgência', 'bloqueio']
 const DURACOES = [15, 30, 45, 60, 90, 120, 180, 240]
@@ -38,6 +39,18 @@ export function AgendamentoForm(props: {
   const [sugestoes, setSugestoes] = useState<PacienteResumo[]>([])
   const [novoPaciente, setNovoPaciente] = useState(false)
   const [erro, setErro] = useState('')
+  const [avisadoEm, setAvisadoEm] = useState(a?.online_avisado_em ?? null)
+
+  async function confirmarSite(): Promise<void> {
+    if (!a?.online_id || !a.paciente_id) return
+    setErro('')
+    try {
+      await confirmarPedidoNoWhatsApp(a.online_id, a.paciente_id, paciente?.tel)
+      setAvisadoEm(new Date().toISOString())
+    } catch (e) {
+      setErro((e as Error).message)
+    }
+  }
 
   const bloqueio = tipo === 'bloqueio'
 
@@ -117,6 +130,19 @@ export function AgendamentoForm(props: {
           </>
         }
       >
+        {a?.online_id && (
+          <div className="aviso-site">
+            <span>
+              🌐 <b>Agendado pelo link do site.</b>{' '}
+              {avisadoEm ? 'Confirmação já enviada no WhatsApp.' : 'Mande a confirmação para o paciente.'}
+            </span>
+            {a.status !== 'cancelado' && (
+              <button className={`btn pequeno ${avisadoEm ? '' : 'primario'}`} onClick={confirmarSite}>
+                {avisadoEm ? 'Reenviar' : 'Confirmar pelo WhatsApp'}
+              </button>
+            )}
+          </div>
+        )}
         <ChipsProfissional valor={profissional} aoMudar={setProfissional} rotulo={bloqueio ? 'Sala reservada para' : 'Quem vai atender'} />
         <div className="grade g3">
           <label className="campo">
@@ -215,7 +241,7 @@ export function AgendamentoForm(props: {
                 {s.rotulo}
               </button>
             ))}
-            {wa && (
+            {wa && !a.online_id && (
               <a className="btn pequeno" href={wa} target="_blank" rel="noreferrer" style={{ marginLeft: 'auto', textDecoration: 'none' }}>
                 Pedir confirmação no WhatsApp
               </a>

@@ -75,6 +75,9 @@ export interface Agendamento {
   profissional_id?: number | null // null = dentista titular
   profissional_nome?: string | null
   profissional_cor?: string | null
+  online_id?: number | null // veio do link de agendamento do site
+  online_visto?: number | null
+  online_avisado_em?: string | null
 }
 
 export type AgendamentoInput = Pick<
@@ -142,6 +145,9 @@ export interface SolicitacaoOnline {
   status: StatusSolicitacao
   agendamento_id: number | null
   paciente_id: number | null
+  visto: number
+  avisado_em?: string | null // quando a confirmação foi enviada no WhatsApp
+  agendamento_status?: StatusAgendamento | null
   // calculados
   paciente_existente?: { id: number; nome: string } | null
   conflito?: string | null

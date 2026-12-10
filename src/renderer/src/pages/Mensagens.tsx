@@ -3,6 +3,7 @@ import type { CentralMensagens, Configuracoes, EstadoAgendaOnline, ItemMensagem,
 import { ROTULOS_MENSAGEM, linkEnvio, preencher } from '@shared/mensagens'
 import { api } from '../lib/api'
 import { dataBR, dataHoraBR } from '../lib/formato'
+import { confirmarPedidoNoWhatsApp } from '../lib/online'
 
 type Tipo = ItemMensagem['tipo']
 type Aba = Tipo | 'online'
@@ -153,6 +154,19 @@ function PedidosOnline(props: {
     }
   }
 
+  async function confirmar(p: SolicitacaoOnline): Promise<void> {
+    props.setErro('')
+    setOcupado(p.id)
+    try {
+      await confirmarPedidoNoWhatsApp(p.id, p.paciente_id!, p.telefone)
+      props.recarregar()
+    } catch (e) {
+      props.setErro((e as Error).message)
+    } finally {
+      setOcupado(null)
+    }
+  }
+
   async function responder(p: SolicitacaoOnline, aceitar: boolean): Promise<void> {
     props.setErro('')
     setOcupado(p.id)
@@ -162,6 +176,7 @@ function PedidosOnline(props: {
       if (aceitar) {
         const r = await api.aceitarSolicitacao(p.id)
         await api.registrarMensagem(r.paciente_id, 'online_aceito', `pedido-${p.id}`, texto)
+        await api.marcarPedidoVisto(p.id)
       } else {
         await api.recusarSolicitacao(p.id)
       }
@@ -202,7 +217,7 @@ function PedidosOnline(props: {
       </div>
       <div className="cartao" style={{ padding: 0 }}>
         {props.pedidos.map((p) => (
-          <div key={p.id} className={`msg-linha ${p.status !== 'nova' ? 'enviada' : ''}`}>
+          <div key={p.id} className={`msg-linha ${p.status === 'recusada' || p.avisado_em || p.agendamento_status === 'cancelado' ? 'enviada' : ''}`}>
             <div className="msg-quem">
               <div className="msg-hora" style={{ textAlign: 'center', lineHeight: 1.2 }}>
                 {p.inicio.slice(11, 16)}
@@ -212,6 +227,7 @@ function PedidosOnline(props: {
               </div>
               <div>
                 <b>{p.nome}</b>
+                {p.status === 'aceita' && !p.visto && <span className="ponto-novo" title="Novo: ainda não aberto" />}
                 <div className="suave pequeno">{fmtTel(p.telefone)}</div>
               </div>
             </div>
@@ -229,7 +245,8 @@ function PedidosOnline(props: {
                   ) : (
                     <span className="selo">Paciente novo (cadastro simples ao aceitar)</span>
                   ))}
-                {p.conflito && <span className="selo alerta">Horário já ocupado: {p.conflito}</span>}
+                {p.conflito && <span className="selo alerta">Horário ocupado antes de chegar: {p.conflito}</span>}
+                {p.status === 'nova' && !p.conflito && <span className="selo alerta">Ainda não está na agenda</span>}
                 <span className="pequeno suave">pedido em {new Date(p.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
               </div>
             </div>
@@ -238,7 +255,7 @@ function PedidosOnline(props: {
                 <>
                   <button className="btn pequeno primario" disabled={!!p.conflito || ocupado === p.id} onClick={() => responder(p, true)}
                     title="Marca a avaliação na agenda e abre o WhatsApp com a confirmação">
-                    Aceitar e avisar
+                    Marcar e avisar
                   </button>
                   <button className="btn pequeno" disabled={ocupado === p.id} onClick={() => responder(p, false)}
                     title="Abre o WhatsApp perguntando outro horário">
@@ -247,7 +264,19 @@ function PedidosOnline(props: {
                 </>
               ) : p.status === 'aceita' ? (
                 <>
-                  <span className="selo verde">Marcado na agenda</span>
+                  {p.agendamento_status === 'cancelado' ? (
+                    <span className="selo">Consulta cancelada</span>
+                  ) : p.avisado_em ? (
+                    <span className="selo verde">Confirmação enviada {dataHoraBR(p.avisado_em.replace(' ', 'T')).slice(0, 16)}</span>
+                  ) : (
+                    <span className="selo verde">Já está na agenda</span>
+                  )}
+                  {p.agendamento_status !== 'cancelado' && (
+                    <button className={`btn pequeno ${p.avisado_em ? '' : 'primario'}`} disabled={ocupado === p.id} onClick={() => confirmar(p)}
+                      title="Abre o WhatsApp com a mensagem de confirmação">
+                      {p.avisado_em ? 'Reenviar' : 'Confirmar no WhatsApp'}
+                    </button>
+                  )}
                   {p.paciente_id && (
                     <button className="btn pequeno" onClick={() => props.abrirPaciente(p.paciente_id!)}>
                       Ver paciente

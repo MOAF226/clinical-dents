@@ -105,12 +105,13 @@ async function rodarAgenda(): Promise<void> {
       agendaOnline.erro = null
       pendentesAvisados = 0
       if (novas > 0 && repo) {
-        const lista = repo.solicitacoesOnline(true)
-        const ult = lista[lista.length - 1]
+        const ult = repo.solicitacoesOnline().sort((a, b) => b.id - a.id)[0]
         notificar(
           novas === 1 && ult
-            ? `Novo pedido de avaliação: ${ult.nome.split(' ')[0]}, ${ult.inicio.slice(8, 10)}/${ult.inicio.slice(5, 7)} às ${ult.inicio.slice(11, 16)}.`
-            : `${novas} pedidos novos de avaliação.`
+            ? ult.status === 'aceita'
+              ? `Paciente agendou pelo site: ${ult.nome.split(' ')[0]}, ${ult.inicio.slice(8, 10)}/${ult.inicio.slice(5, 7)} às ${ult.inicio.slice(11, 16)}. Já está na agenda.`
+              : `Pedido pelo site para um horário que já foi ocupado: ${ult.nome.split(' ')[0]}. Veja em Mensagens.`
+            : `${novas} agendamentos novos pelo site.`
         )
         janela?.webContents.send('agenda-online:novas', novas)
       }
@@ -214,7 +215,8 @@ const METODOS_REPO = new Set([
   'solicitacoesOnline',
   'aceitarSolicitacao',
   'recusarSolicitacao',
-  'dadosRespostaOnline'
+  'dadosRespostaOnline',
+  'marcarPedidoVisto'
 ])
 
 function registrarIpc(): void {

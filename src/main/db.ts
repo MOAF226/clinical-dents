@@ -254,6 +254,11 @@ const MIGRACOES: string[] = [
     paciente_id INTEGER REFERENCES pacientes(id)
   );
   CREATE INDEX idx_solicitacoes_status ON solicitacoes_online(status);
+  `,
+  // 7: pedido do site já entra na agenda; "visto" apaga a bolinha de novidade
+  `
+  ALTER TABLE solicitacoes_online ADD COLUMN visto INTEGER NOT NULL DEFAULT 0;
+  CREATE INDEX idx_solicitacoes_agendamento ON solicitacoes_online(agendamento_id);
   `
 ]
 

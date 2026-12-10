@@ -209,8 +209,14 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
                           : {})
                       }}
                       title={[ag.paciente_nome, profissionais.length > 1 ? nomeDe(ag) : '', ag.paciente_alertas, ag.observacao].filter(Boolean).join('\n')}
-                      onClick={() => setEditar({ agendamento: ag })}
+                      onClick={() => {
+                        if (ag.online_id && !ag.online_visto) void api.marcarPedidoVisto(ag.online_id)
+                        setEditar({ agendamento: ag })
+                      }}
                     >
+                      {ag.online_id && !ag.online_visto && ag.status !== 'cancelado' && (
+                        <span className="ponto-novo" title="Novo: agendado pelo site" />
+                      )}
                       {profissionais.length > 1 && altura <= 34 && !(ag.tipo === 'bloqueio' && !ag.profissional_id) && (
                         <span className="bolinha" style={{ background: corDe(ag), width: 7, height: 7, marginRight: 4 }} title={nomeDe(ag)} />
                       )}
@@ -218,6 +224,11 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
                       {ag.tipo === 'bloqueio' ? ag.observacao || 'Bloqueado' : ag.paciente_nome}
 
                       {ag.paciente_alertas && <span className="alerta-ponto" title={ag.paciente_alertas}> ⚠</span>}
+                      {ag.online_id && altura > 34 && (
+                        <span className="selo-site" title={ag.online_avisado_em ? 'Agendado pelo site · confirmação enviada' : 'Agendado pelo site · falta confirmar no WhatsApp'}>
+                          site{ag.online_avisado_em ? ' ✓' : ''}
+                        </span>
+                      )}
                       {profissionais.length > 1 && altura > 34 && !(ag.tipo === 'bloqueio' && !ag.profissional_id) && (
                         <div className="ag-dentista">
                           <span className="bolinha" style={{ background: corDe(ag) }} />
@@ -276,7 +287,11 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
           profissionalPadrao={filtroDentista === 'todos' || filtroDentista === titularId ? null : filtroDentista}
           duracaoPadrao={cfg.duracao_padrao}
           consultorio={cfg.consultorio_nome}
-          aoFechar={() => setEditar(null)}
+          aoFechar={() => {
+            const veioDoSite = editar.agendamento?.online_id
+            setEditar(null)
+            if (veioDoSite) carregar()
+          }}
           aoSalvar={() => {
             setEditar(null)
             carregar()

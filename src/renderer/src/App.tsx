@@ -57,7 +57,7 @@ export default function App() {
         const [c, pedidos] = await Promise.all([api.centralMensagens(), api.solicitacoesOnline(true)])
         const n = (l: { enviada_em: string | null }[]): number => l.filter((i) => !i.enviada_em).length
         const partes: [number, string, string][] = [
-          [pedidos.length, 'pedido de agendamento pelo site', 'pedidos de agendamento pelo site'],
+          [pedidos.length, 'agendamento pelo site para confirmar', 'agendamentos pelo site para confirmar'],
           [n(c.confirmacoes), 'confirmação', 'confirmações'],
           [n(c.aniversarios), 'aniversariante', 'aniversariantes'],
           [n(c.retornos), 'retorno', 'retornos'],

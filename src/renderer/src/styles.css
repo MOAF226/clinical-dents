@@ -203,3 +203,8 @@ button.cor { all: unset; cursor: pointer; width: 26px; height: 26px; border-radi
 .chip.sel { border-color: var(--cor); background: color-mix(in srgb, var(--cor) 12%, white); font-weight: 600; }
 .ag-dentista { font-size: 11px; color: var(--texto-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag-dentista .bolinha { width: 7px; height: 7px; margin-right: 4px; }
+
+/* Agendamentos que chegam pelo link do site */
+.ponto-novo { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--vermelho); margin: 0 5px 1px 0; box-shadow: 0 0 0 2px #fff; vertical-align: middle; }
+.selo-site { display: inline-block; font-size: 10px; line-height: 14px; padding: 0 5px; border-radius: 6px; background: var(--azul); color: #fff; margin-left: 5px; vertical-align: 1px; font-weight: 600; }
+.aviso-site { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--azul-claro); border-radius: var(--raio); padding: 10px 12px; margin-bottom: 14px; font-size: 13.5px; }

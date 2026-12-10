@@ -251,11 +251,14 @@ export class Repo {
   listarAgendamentos(de: string, ate: string): Agendamento[] {
     return this.db
       .prepare(
-        `SELECT g.*, p.nome AS paciente_nome, p.telefone AS paciente_telefone,
+        `SELECT g.*, p.nome AS paciente_nome, coalesce(p.whatsapp, p.telefone) AS paciente_telefone,
            (SELECT a.alertas FROM anamneses a WHERE a.paciente_id = g.paciente_id ORDER BY a.id DESC LIMIT 1) AS paciente_alertas,
-           pr.nome AS profissional_nome, pr.cor AS profissional_cor
+           pr.nome AS profissional_nome, pr.cor AS profissional_cor,
+           s.id AS online_id, s.visto AS online_visto,
+           (SELECT max(m.enviado_em) FROM mensagens m WHERE m.tipo = 'online_aceito' AND m.referencia = 'pedido-' || s.id) AS online_avisado_em
          FROM agendamentos g LEFT JOIN pacientes p ON p.id = g.paciente_id
          LEFT JOIN profissionais pr ON pr.id = g.profissional_id
+         LEFT JOIN solicitacoes_online s ON s.agendamento_id = g.id
          WHERE g.inicio < ? AND g.fim > ?
          ORDER BY g.inicio`
       )
@@ -1239,7 +1242,11 @@ export class Repo {
     }
   }
 
-  /** Guarda os pedidos que chegaram da página. Devolve quantos são novos. */
+  /**
+   * Guarda os pedidos que chegaram da página e já os coloca na agenda (a página só oferece horários livres).
+   * Se o horário foi ocupado no consultório nesse meio tempo, o pedido fica esperando decisão.
+   * Devolve quantos são novos.
+   */
   importarSolicitacoes(
     lista: { id: string; criado_em: string; profissional_id: number | null; inicio: string; fim: string; nome: string; telefone: string; observacao: string | null }[]
   ): number {
@@ -1265,7 +1272,20 @@ export class Repo {
         novas += r.changes
       }
     })()
+    const esperando = this.db.prepare(`SELECT id FROM solicitacoes_online WHERE status = 'nova' AND agendamento_id IS NULL`).all() as { id: number }[]
+    for (const { id } of esperando) {
+      try {
+        this.aceitarSolicitacao(id)
+      } catch {
+        /* horário ocupado: fica em Pedidos do site para escolher outro */
+      }
+    }
     return novas
+  }
+
+  /** Tira a bolinha de novidade do agendamento que veio do site. */
+  marcarPedidoVisto(id: number): void {
+    this.db.prepare('UPDATE solicitacoes_online SET visto = 1 WHERE id = ?').run(id)
   }
 
   private pacientePorTelefone(telefone: string): { id: number; nome: string } | null {
@@ -1283,15 +1303,31 @@ export class Repo {
     return p ? { id: p.id, nome: p.nome } : null
   }
 
-  solicitacoesOnline(apenasNovas = false): SolicitacaoOnline[] {
-    const lista = this.db
+  /**
+   * Pedidos do site. Com apenasPendentes: os que esperam decisão (horário ocupado) e os já agendados
+   * cuja confirmação ainda não foi mandada no WhatsApp.
+   */
+  solicitacoesOnline(apenasPendentes = false): SolicitacaoOnline[] {
+    const todas = this.db
       .prepare(
-        `SELECT s.*, pr.nome AS profissional_nome FROM solicitacoes_online s
-         LEFT JOIN profissionais pr ON pr.id = s.profissional_id
-         ${apenasNovas ? `WHERE s.status = 'nova'` : `WHERE s.status = 'nova' OR s.recebida_em >= datetime('now','localtime','-30 days')`}
-         ORDER BY s.status = 'nova' DESC, s.inicio`
+        `SELECT * FROM (
+           SELECT s.*, pr.nome AS profissional_nome, g.status AS agendamento_status,
+             (SELECT max(m.enviado_em) FROM mensagens m WHERE m.tipo = 'online_aceito' AND m.referencia = 'pedido-' || s.id) AS avisado_em
+           FROM solicitacoes_online s
+           LEFT JOIN profissionais pr ON pr.id = s.profissional_id
+           LEFT JOIN agendamentos g ON g.id = s.agendamento_id)
+         WHERE status = 'nova' OR recebida_em >= datetime('now','localtime','-30 days')
+         ORDER BY status = 'nova' DESC, inicio`
       )
       .all() as SolicitacaoOnline[]
+    const hoje = this.hoje()
+    const lista = apenasPendentes
+      ? todas.filter(
+          (s) =>
+            s.status === 'nova' ||
+            (s.status === 'aceita' && !s.avisado_em && s.agendamento_status !== 'cancelado' && s.inicio.slice(0, 10) >= hoje)
+        )
+      : todas
     const conflito = this.db.prepare(
       `SELECT g.inicio, coalesce(p.nome, 'Horário bloqueado') AS nome FROM agendamentos g
        LEFT JOIN pacientes p ON p.id = g.paciente_id
@@ -1336,7 +1372,7 @@ export class Repo {
         profissional_id: s.profissional_id
       })
       this.db
-        .prepare(`UPDATE solicitacoes_online SET status = 'aceita', paciente_id = ?, agendamento_id = ? WHERE id = ?`)
+        .prepare(`UPDATE solicitacoes_online SET status = 'aceita', paciente_id = ?, agendamento_id = ?, visto = 0 WHERE id = ?`)
         .run(pacienteId, ag.id, id)
       this.auditar('aceitar', 'solicitacoes_online', id, { agendamento: ag.id })
       return { solicitacao: { ...s, status: 'aceita' as const }, paciente_id: pacienteId!, agendamento_id: ag.id }

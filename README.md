@@ -66,3 +66,11 @@ O código fica em github.com/MOAF226/clinical-dents (privado). Para instalar a v
 - Publicar a página (uma vez), na pasta `online`:
   `npm install`, `npx wrangler login`, `npx wrangler d1 create clinical-dents-agenda` (copiar o id para wrangler.toml),
   `npx wrangler d1 execute clinical-dents-agenda --remote --file=schema.sql`, `npx wrangler deploy`.
+
+## 0.6.1
+
+- Pedido do site em horário livre entra direto na agenda (avaliação), com bolinha vermelha até ser aberto e etiqueta "site".
+  Na consulta e em Mensagens › Pedidos do site há "Confirmar pelo WhatsApp" (modelo editável em Configurações).
+  Só fica esperando decisão se o horário foi ocupado no consultório antes do pedido chegar.
+- Importante: não abrir o Clinical Dents nem rodar o instalador de dentro do Claude Desktop. O Windows desvia os dados
+  para a pasta do pacote do Claude (%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming). Use o atalho "Atualizar Clinical Dents".

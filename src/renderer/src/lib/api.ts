@@ -191,6 +191,7 @@ export const api = {
     r<{ solicitacao: SolicitacaoOnline; paciente_id: number; agendamento_id: number }>('aceitarSolicitacao', id),
   recusarSolicitacao: (id: number) => r<void>('recusarSolicitacao', id),
   dadosRespostaOnline: (id: number) => r<Record<string, string>>('dadosRespostaOnline', id),
+  marcarPedidoVisto: (id: number) => r<void>('marcarPedidoVisto', id),
   agendaOnline: {
     estado: () => chamar<EstadoAgendaOnline>(window.api.agendaOnline.estado()),
     sincronizar: () => chamar<EstadoAgendaOnline>(window.api.agendaOnline.sincronizar())

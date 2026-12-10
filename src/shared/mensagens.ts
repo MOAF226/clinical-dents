@@ -12,7 +12,7 @@ export const MODELOS_PADRAO: Record<TipoMensagem, string> = {
   cobranca:
     'Olá, {nome}! Aqui é da {consultorio}. Consta em aberto {descricao} no valor de {valor}, com vencimento em {vencimento}. Se já pagou, por favor desconsidere. Qualquer dúvida, estamos à disposição.',
   online_aceito:
-    'Olá, {nome}! Aqui é da {consultorio}. Recebemos seu pedido pelo site e sua avaliação está marcada {quando}, às {hora}{dentista}. Qualquer imprevisto, é só responder esta mensagem. Até lá!',
+    'Olá, {nome}! Aqui é da {consultorio}. Vimos que você agendou sua avaliação pelo nosso link: {quando}, às {hora}{dentista}. Contamos com a sua presença, vamos te esperar! Se precisar remarcar, é só responder esta mensagem.',
   online_recusado:
     'Olá, {nome}! Aqui é da {consultorio}. Recebemos seu pedido de avaliação {quando}, às {hora}, mas esse horário não está mais disponível. Qual outro dia e horário fica bom para você?'
 }
@@ -22,7 +22,7 @@ export const ROTULOS_MENSAGEM: Record<TipoMensagem, string> = {
   aniversario: 'Aniversário',
   retorno: 'Lembrete de retorno',
   cobranca: 'Parcela em atraso',
-  online_aceito: 'Pedido online aceito',
+  online_aceito: 'Agendado pelo site (confirmação)',
   online_recusado: 'Pedido online: pedir outro horário'
 }
 
