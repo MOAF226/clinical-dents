@@ -4,6 +4,7 @@ import { FORMAS_PAGAMENTO, brl, dividirParcelas } from '@shared/financeiro'
 import { api, type TipoPdf } from '../lib/api'
 import { dataBR, dataISO } from '../lib/formato'
 import { Modal } from './Modal'
+import { SeletorProfissional } from './SeletorProfissional'
 
 export function situacaoRecebimento(r: Recebimento): { rotulo: string; classe: string } {
   if (r.cancelado) return { rotulo: 'Cancelado', classe: 'cinza' }
@@ -282,6 +283,7 @@ export function NovoRecebimentoModal(props: {
   aoSalvar: () => void
 }) {
   const [paciente, setPaciente] = useState(props.paciente ?? null)
+  const [profissional, setProfissional] = useState<number | null>(null)
   const [busca, setBusca] = useState('')
   const [sugestoes, setSugestoes] = useState<PacienteResumo[]>([])
   const [d, setD] = useState({
@@ -318,7 +320,7 @@ export function NovoRecebimentoModal(props: {
             onClick={async () => {
               setErro('')
               try {
-                await api.criarRecebimento({ ...d, paciente_id: paciente?.id ?? null })
+                await api.criarRecebimento({ ...d, paciente_id: paciente?.id ?? null, profissional_id: profissional })
                 props.aoSalvar()
               } catch (e) {
                 setErro((e as Error).message)
@@ -393,6 +395,13 @@ export function NovoRecebimentoModal(props: {
             ))}
           </select>
         </label>
+        <SeletorProfissional
+          className="campo span2"
+          valor={profissional}
+          aoMudar={setProfissional}
+          rotulo="Quem atendeu"
+          filtro={(p) => !p.acordo.startsWith('aluguel')}
+        />
         <label className="check span2">
           <input type="checkbox" checked={d.pago} onChange={(e) => setD({ ...d, pago: e.target.checked })} />
           {d.parcelas > 1 ? 'A 1ª parcela já foi paga hoje' : 'Já foi pago hoje'}

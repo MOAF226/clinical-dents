@@ -135,6 +135,10 @@ const METODOS_REPO = new Set([
   'carneLeao',
   'documentos',
   'emitirDocumento',
+  'listarProfissionais',
+  'salvarProfissional',
+  'repasses',
+  'lancarRepasse',
   'centralMensagens',
   'registrarMensagem',
   'mensagensDoPaciente'
@@ -307,22 +311,33 @@ function registrarIpc(): void {
       return p
     }
     const primeiroNome = (p: Paciente): string => p.nome.split(' ')[0]
+    // Receita, atestado e orçamento saem com o nome e o CRO do dentista que atendeu.
+    const doProfissional = (pid: number | null | undefined): typeof cfg => {
+      if (!pid) return cfg
+      const pr = r.obterProfissional(pid)
+      return pr.acordo === 'titular' ? cfg : { ...cfg, dentista_nome: pr.nome, cro: pr.cro ?? '' }
+    }
     if (tipo === 'orcamento') {
       const o = r.obterOrcamento(id)
       const p = paciente(o.paciente_id)
-      return { html: htmlOrcamento(cfg, p, o), nome: `Orcamento ${o.id} - ${p.nome}` }
+      return { html: htmlOrcamento(doProfissional(o.profissional_id), p, o), nome: `Orcamento ${o.id} - ${p.nome}` }
     }
     if (tipo === 'recibo') {
       const rec = r.obterRecebimento(id)
-      const p = rec.paciente_id ? paciente(rec.paciente_id) : null
+      let p = rec.paciente_id ? paciente(rec.paciente_id) : null
+      if (rec.natureza === 'aluguel' && rec.profissional_id) {
+        // Recibo de uso da sala: quem pagou foi o dentista parceiro.
+        const pr = r.obterProfissional(rec.profissional_id)
+        p = { nome: pr.nome, cpf: pr.cpf, responsavel_nome: null, responsavel_cpf: null } as Paciente
+      }
       return { html: htmlRecibo(cfg, p, rec), nome: `Recibo ${rec.id}${p ? ` - ${p.nome}` : ''}` }
     }
     if (tipo === 'documento') {
       const d = r.obterDocumento(id)
       const p = paciente(d.paciente_id)
       return d.tipo === 'receita'
-        ? { html: htmlReceita(cfg, p, d.dados), nome: `Receita ${d.dados.data} - ${primeiroNome(p)}` }
-        : { html: htmlAtestado(cfg, p, d.dados), nome: `Atestado ${d.dados.data} - ${primeiroNome(p)}` }
+        ? { html: htmlReceita(doProfissional(d.dados.profissional_id), p, d.dados), nome: `Receita ${d.dados.data} - ${primeiroNome(p)}` }
+        : { html: htmlAtestado(doProfissional(d.dados.profissional_id), p, d.dados), nome: `Atestado ${d.dados.data} - ${primeiroNome(p)}` }
     }
     throw new Error('Documento desconhecido.')
   }
@@ -361,11 +376,19 @@ function registrarIpc(): void {
     const num = (v: number): string => v.toFixed(2).replace('.', ',')
     const csv = [
       ['Rendimentos recebidos de pessoa física', `${de} a ${ate}`].map(c).join(';'),
-      ['Pagador (titular)', 'CPF do pagador', 'Beneficiário (paciente)', 'CPF do beneficiário', 'Pagamentos', 'Valor (R$)'].map(c).join(';'),
+      ['Natureza', 'Pagador (titular)', 'CPF do pagador', 'Beneficiário (paciente)', 'CPF do beneficiário', 'Pagamentos', 'Valor (R$)'].map(c).join(';'),
       ...linhas.map((l) =>
-        [c(l.pagador_nome), c(l.pagador_cpf), c(l.beneficiario_nome), c(l.beneficiario_cpf), l.pagamentos, num(l.valor)].join(';')
+        [
+          c(l.natureza === 'aluguel' ? 'Aluguel de sala' : 'Trabalho não assalariado'),
+          c(l.pagador_nome),
+          c(l.pagador_cpf),
+          c(l.beneficiario_nome),
+          c(l.beneficiario_cpf),
+          l.pagamentos,
+          num(l.valor)
+        ].join(';')
       ),
-      ['', '', '', '', c('Total'), num(linhas.reduce((s, l) => s + l.valor, 0))].join(';'),
+      ['', '', '', '', '', c('Total'), num(linhas.reduce((s, l) => s + l.valor, 0))].join(';'),
       '',
       ['Despesas dedutíveis (livro-caixa)'].map(c).join(';'),
       ['Data', 'Descrição', 'Categoria', 'Valor (R$)'].map(c).join(';'),

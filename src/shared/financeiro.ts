@@ -63,6 +63,7 @@ export const CATEGORIAS_DESPESA: { nome: string; dedutivel: boolean }[] = [
   { nome: 'Manutenção de equipamentos', dedutivel: true },
   { nome: 'Limpeza e esterilização', dedutivel: true },
   { nome: 'Compra de equipamentos', dedutivel: false },
+  { nome: 'Repasse a dentistas', dedutivel: false },
   { nome: 'Impostos (INSS, ISS)', dedutivel: false },
   { nome: 'Outros', dedutivel: false }
 ]

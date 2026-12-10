@@ -6,6 +6,7 @@ Sistema de gestão do consultório Clinical Dents: app instalável no Windows, q
 **Fase 2 (pronta):** odontograma (permanente, decídua e mista, 5 faces), evolução clínica com finalização e adendo, anexos criptografados (radiografias, fotos, PDFs), tabela de procedimentos e preços.
 **Fase 3 (pronta):** orçamentos a partir do odontograma (desconto, aprovação parcial, parcelas), recebimentos e despesas, resumo mensal e Carnê-Leão (planilha), PDFs de orçamento, recibo, receita (2 vias para antibiótico) e atestado.
 **Fase 4 (pronta):** central de mensagens do WhatsApp com envio em 1 clique (confirmação de consulta, aniversário, retorno, parcela em atraso), modelos editáveis e histórico do que foi enviado. Sem API paga: abre o WhatsApp Web ou o aplicativo com o texto pronto.
+**0.5.0:** aviso de mensagens pendentes (menu, barra e notificação do Windows); Equipe com outros dentistas (comissão ou aluguel de sala por turno/hora/mês), dentista em consultas, orçamentos, receitas e atestados, repasses no Financeiro e calculadora do preço da sala.
 
 ## Como rodar no Windows
 

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { Despesa, DespesaInput, LinhaCarneLeao, Recebimento, ResumoFinanceiro } from '@shared/types'
+import type { Despesa, DespesaInput, LinhaCarneLeao, LinhaRepasse, Recebimento, ResumoFinanceiro } from '@shared/types'
+import { rotuloAcordo } from './Equipe'
 import { CATEGORIAS_DESPESA, brl } from '@shared/financeiro'
 import { api } from '../lib/api'
 import { MESES, dataBR, dataISO } from '../lib/formato'
 import { Modal } from '../components/Modal'
 import { NovoRecebimentoModal, TabelaRecebimentos } from '../components/Recebimentos'
 
-type Aba = 'recebimentos' | 'atraso' | 'despesas' | 'carne'
+type Aba = 'recebimentos' | 'atraso' | 'despesas' | 'repasses' | 'carne'
 
 function limitesDoMes(ano: number, mes: number): [string, string] {
   const ultimo = new Date(ano, mes + 1, 0).getDate()
@@ -24,6 +25,7 @@ export function Financeiro(props: { abrirPaciente: (id: number) => void }) {
   const [atraso, setAtraso] = useState<Recebimento[]>([])
   const [despesas, setDespesas] = useState<Despesa[]>([])
   const [carne, setCarne] = useState<LinhaCarneLeao[]>([])
+  const [repasses, setRepasses] = useState<LinhaRepasse[]>([])
   const [novoRec, setNovoRec] = useState(false)
   const [despesa, setDespesa] = useState<Despesa | 'nova' | null>(null)
   const [msg, setMsg] = useState('')
@@ -31,13 +33,15 @@ export function Financeiro(props: { abrirPaciente: (id: number) => void }) {
   const [de, ate] = limitesDoMes(ano, mes)
 
   async function carregar(): Promise<void> {
-    const [r, l, a, d, c] = await Promise.all([
+    const [r, l, a, d, c, rp] = await Promise.all([
       api.resumoFinanceiro(de, ate),
       api.listarRecebimentos(de, ate),
       api.recebimentosEmAtraso(),
       api.listarDespesas(de, ate),
-      api.carneLeao(de, ate)
+      api.carneLeao(de, ate),
+      api.repasses(de, ate)
     ])
+    setRepasses(rp)
     setResumo(r)
     setRecebimentos(l)
     setAtraso(a)
@@ -133,6 +137,11 @@ export function Financeiro(props: { abrirPaciente: (id: number) => void }) {
         <button className={aba === 'despesas' ? 'ativo' : ''} onClick={() => setAba('despesas')}>
           Despesas ({despesas.length})
         </button>
+        {repasses.length > 0 && (
+          <button className={aba === 'repasses' ? 'ativo' : ''} onClick={() => setAba('repasses')}>
+            Repasses e sala
+          </button>
+        )}
         <button className={aba === 'carne' ? 'ativo' : ''} onClick={() => setAba('carne')}>
           Carnê-Leão
         </button>
@@ -204,6 +213,73 @@ export function Financeiro(props: { abrirPaciente: (id: number) => void }) {
         </div>
       )}
 
+      {aba === 'repasses' && (
+        <div className="cartao" style={{ padding: 0 }}>
+          <table className="tabela">
+            <thead>
+              <tr>
+                <th>Dentista</th>
+                <th>Acordo</th>
+                <th>Uso no mês</th>
+                <th style={{ textAlign: 'right' }}>Consultório paga</th>
+                <th style={{ textAlign: 'right' }}>Consultório recebe</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {repasses.map((l) => {
+                const p = l.profissional
+                const comissao = p.acordo === 'comissao'
+                const valor = comissao ? l.parte_profissional : l.cobranca
+                return (
+                  <tr key={p.id}>
+                    <td>
+                      <span className="bolinha" style={{ background: p.cor }} />
+                      <b>{p.nome}</b>
+                    </td>
+                    <td>{rotuloAcordo(p)}</td>
+                    <td className="pequeno">
+                      {l.atendimentos} horário(s) · {l.horas} h · {l.turnos} turno(s)
+                      {comissao && <div className="suave">recebido dos pacientes desse dentista: {brl(l.recebido)}</div>}
+                    </td>
+                    <td style={{ textAlign: 'right' }}>{comissao ? brl(valor) : '—'}</td>
+                    <td style={{ textAlign: 'right' }}>{comissao ? '—' : brl(valor)}</td>
+                    <td style={{ textAlign: 'right' }}>
+                      {l.lancado ? (
+                        <span className="selo verde">lançado</span>
+                      ) : (
+                        <button
+                          className="btn pequeno primario"
+                          disabled={!(valor > 0)}
+                          onClick={async () => {
+                            const msgc = comissao
+                              ? `Lançar o repasse de ${brl(valor)} para ${p.nome} nas despesas?`
+                              : `Lançar a cobrança de ${brl(valor)} pelo uso da sala em "a receber"?`
+                            if (!window.confirm(msgc)) return
+                            try {
+                              await api.lancarRepasse(p.id, de, ate)
+                              carregar()
+                            } catch (e) {
+                              window.alert((e as Error).message)
+                            }
+                          }}
+                        >
+                          {comissao ? 'Lançar repasse' : 'Lançar cobrança'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          <p className="suave pequeno" style={{ padding: '0 16px 12px' }}>
+            Comissão: porcentagem do que os pacientes desse dentista pagaram no mês (pago de verdade, não o orçado). Aluguel: contado pelos horários desse dentista
+            na agenda (consultas e reservas, menos as canceladas).
+          </p>
+        </div>
+      )}
+
       {aba === 'carne' && (
         <div className="cartao">
           <div className="linha entre">
@@ -243,7 +319,10 @@ export function Financeiro(props: { abrirPaciente: (id: number) => void }) {
             <tbody>
               {carne.map((l, i) => (
                 <tr key={i}>
-                  <td>{l.pagador_nome}</td>
+                  <td>
+                    {l.pagador_nome}
+                    {l.natureza === 'aluguel' && <span className="selo" style={{ marginLeft: 6 }}>aluguel de sala</span>}
+                  </td>
                   <td>{l.pagador_cpf ?? <span className="selo alerta">sem CPF</span>}</td>
                   <td>{l.beneficiario_nome === l.pagador_nome ? <span className="suave">o próprio</span> : l.beneficiario_nome}</td>
                   <td style={{ textAlign: 'right' }}>{brl(l.valor)}</td>

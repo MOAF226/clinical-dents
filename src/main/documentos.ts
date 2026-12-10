@@ -153,7 +153,7 @@ export function htmlRecibo(cfg: Configuracoes, p: Paciente | null, r: Recebiment
     <h1>Recibo</h1>
     <div style="text-align:right;font-size:16pt;font-weight:700;color:#1d4d9f">${brl(r.valor)}</div>
     <div class="texto">Recebi de <b>${esc(pagador.nome)}</b>${pagador.cpf ? `, CPF ${esc(pagador.cpf)},` : ''} a importância de
-      <b>${brl(r.valor)}</b> (${esc(valorPorExtenso(r.valor))}), referente a tratamento odontológico${beneficiario}
+      <b>${brl(r.valor)}</b> (${esc(valorPorExtenso(r.valor))}), referente a ${r.natureza === 'aluguel' ? 'cessão de uso de consultório odontológico' : `tratamento odontológico${beneficiario}`}
       (${esc(r.descricao)}${r.parcela ? `, parcela ${esc(r.parcela)}` : ''}), pago ${esc(forma)}em ${dataBR(r.pago_em)}.</div>
     <div class="bloco">Para clareza, firmo o presente.</div>
     ${local(cfg, r.pago_em!)}

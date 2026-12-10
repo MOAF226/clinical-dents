@@ -6,6 +6,7 @@ import { api } from '../lib/api'
 import { dataBR, dataISO, somarDias } from '../lib/formato'
 import { Modal } from './Modal'
 import { BotoesPdf, NovoRecebimentoModal, TabelaRecebimentos } from './Recebimentos'
+import { SeletorProfissional, useProfissionais } from './SeletorProfissional'
 
 const STATUS: Record<Orcamento['status'], { rotulo: string; classe: string }> = {
   aberto: { rotulo: 'Em aberto', classe: '' },
@@ -23,6 +24,7 @@ export function Orcamentos(props: { paciente: Paciente }) {
   const [editando, setEditando] = useState<Orcamento | 'novo' | null>(null)
   const [aprovando, setAprovando] = useState<Orcamento | null>(null)
   const [novoRecebimento, setNovoRecebimento] = useState(false)
+  const profissionais = useProfissionais()
 
   async function carregar(): Promise<void> {
     const [o, r] = await Promise.all([api.orcamentos(props.paciente.id), api.recebimentosDoPaciente(props.paciente.id)])
@@ -69,6 +71,7 @@ export function Orcamentos(props: { paciente: Paciente }) {
                 <div className="suave pequeno">
                   {dataBR(o.criado_em)} · válido até {dataBR(o.validade)}
                   {o.aprovado_em && ` · aprovado em ${dataBR(o.aprovado_em)}`}
+                  {o.profissional_id && ` · ${profissionais.find((p) => p.id === o.profissional_id)?.nome ?? ''}`}
                   {o.status === 'aberto' && o.validade < dataISO(new Date()) && <span className="selo alerta" style={{ marginLeft: 6 }}>vencido</span>}
                 </div>
               </div>
@@ -183,6 +186,7 @@ function OrcamentoForm(props: { paciente: Paciente; orcamento?: Orcamento; aoFec
   const [desconto, setDesconto] = useState(o?.desconto ?? 0)
   const [forma, setForma] = useState(o?.forma_pagamento ?? 'À vista no Pix ou dinheiro, ou parcelado no cartão.')
   const [obs, setObs] = useState(o?.observacao ?? '')
+  const [profissional, setProfissional] = useState<number | null>(o?.profissional_id ?? null)
   const [novoProc, setNovoProc] = useState('')
   const [erro, setErro] = useState('')
 
@@ -240,6 +244,7 @@ function OrcamentoForm(props: { paciente: Paciente; orcamento?: Orcamento; aoFec
           desconto,
           forma_pagamento: forma,
           observacao: obs,
+          profissional_id: profissional,
           itens: incluidas.map(({ chave: _c, incluir: _i, ...resto }) => resto)
         },
         o?.id
@@ -359,6 +364,13 @@ function OrcamentoForm(props: { paciente: Paciente; orcamento?: Orcamento; aoFec
           </div>
           <div className="valor-grande">{brl(t.total)}</div>
         </div>
+        <SeletorProfissional
+          className="campo span2"
+          valor={profissional}
+          aoMudar={setProfissional}
+          rotulo="Dentista que vai fazer o tratamento"
+          filtro={(p) => !p.acordo.startsWith('aluguel')}
+        />
         <label className="campo span2">
           Forma de pagamento (aparece no PDF)
           <input value={forma} onChange={(e) => setForma(e.target.value)} />

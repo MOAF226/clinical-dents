@@ -183,3 +183,17 @@ table.tabela { width: 100%; border-collapse: collapse; }
 .msg-acoes { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 170px; }
 .msg-acoes .selo { text-align: center; }
 .btn.sel-verde { background: var(--verde-claro); color: var(--verde); border-color: var(--verde); font-weight: 500; }
+
+/* Avisos */
+.lateral button.item .badge { margin-left: auto; background: #ff5a4f; color: #fff; font-size: 11px; font-weight: 600; min-width: 20px; height: 20px; border-radius: 999px; display: inline-grid; place-items: center; padding: 0 6px; }
+.barra-aviso { all: unset; cursor: pointer; display: flex; gap: 8px; align-items: center; width: 100%; box-sizing: border-box; background: var(--amarelo-claro); color: #7a4f10; border: 1px solid #f3dfb8; border-radius: 10px; padding: 9px 14px; font-size: 13px; margin-bottom: 16px; }
+.barra-aviso:hover { background: #fbeccd; }
+
+/* Equipe */
+.bolinha { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 0; }
+button.cor { all: unset; cursor: pointer; width: 26px; height: 26px; border-radius: 50%; outline-offset: 2px; }
+.acordos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.acordo { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--borda); border-radius: 10px; padding: 10px 12px; cursor: pointer; font-size: 13px; }
+.acordo.sel { border-color: var(--azul); background: var(--azul-claro); }
+.acordo input { margin-top: 3px; }
+.grade > label.campo > input, .grade > label.campo > select { width: 100%; min-width: 0; }

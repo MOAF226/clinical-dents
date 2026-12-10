@@ -8,6 +8,7 @@ import { PacienteDetalhe } from './pages/PacienteDetalhe'
 import { Backup } from './pages/Backup'
 import { Financeiro } from './pages/Financeiro'
 import { Mensagens } from './pages/Mensagens'
+import { Equipe } from './pages/Equipe'
 import { Configuracoes } from './pages/Configuracoes'
 
 export type Tela =
@@ -16,6 +17,7 @@ export type Tela =
   | { nome: 'paciente'; id: number }
   | { nome: 'financeiro' }
   | { nome: 'mensagens' }
+  | { nome: 'equipe' }
   | { nome: 'backup' }
   | { nome: 'configuracoes' }
 
@@ -24,6 +26,7 @@ const MINUTOS_BLOQUEIO = 15
 export default function App() {
   const [estado, setEstado] = useState<EstadoApp | null>(null)
   const [tela, setTela] = useState<Tela>({ nome: 'agenda' })
+  const [pendentes, setPendentes] = useState<{ total: number; resumo: string }>({ total: 0, resumo: '' })
 
   useEffect(() => {
     api.estado().then(setEstado)
@@ -45,6 +48,39 @@ export default function App() {
     }
   }, [estado])
 
+  // Aviso de mensagens pendentes: atualiza ao abrir, ao trocar de tela e a cada 5 minutos.
+  useEffect(() => {
+    if (estado !== 'aberto') return
+    let vivo = true
+    const atualizar = async (): Promise<void> => {
+      try {
+        const c = await api.centralMensagens()
+        const n = (l: { enviada_em: string | null }[]): number => l.filter((i) => !i.enviada_em).length
+        const partes: [number, string, string][] = [
+          [n(c.confirmacoes), 'confirmação', 'confirmações'],
+          [n(c.aniversarios), 'aniversariante', 'aniversariantes'],
+          [n(c.retornos), 'retorno', 'retornos'],
+          [n(c.cobrancas), 'parcela em atraso', 'parcelas em atraso']
+        ]
+        const resumo = partes
+          .filter(([q]) => q > 0)
+          .map(([q, um, varios]) => `${q} ${q === 1 ? um : varios}`)
+          .join(', ')
+        if (!vivo) return
+        setPendentes({ total: partes.reduce((s, [q]) => s + q, 0), resumo })
+        avisarWindows(n(c.aniversarios), n(c.confirmacoes))
+      } catch {
+        /* bloqueado no meio da consulta */
+      }
+    }
+    atualizar()
+    const t = window.setInterval(atualizar, 5 * 60_000)
+    return () => {
+      vivo = false
+      window.clearInterval(t)
+    }
+  }, [estado, tela.nome])
+
   async function bloquear(): Promise<void> {
     setEstado(await api.bloquear())
   }
@@ -59,6 +95,11 @@ export default function App() {
     >
       <span aria-hidden>{icone}</span>
       {rotulo}
+      {nome === 'mensagens' && pendentes.total > 0 && (
+        <span className="badge" title={`Para enviar: ${pendentes.resumo}`}>
+          {pendentes.total > 99 ? '99+' : pendentes.total}
+        </span>
+      )}
     </button>
   )
 
@@ -73,6 +114,7 @@ export default function App() {
         {item('pacientes', 'Pacientes', '👤')}
         {item('mensagens', 'Mensagens', '💬')}
         {item('financeiro', 'Financeiro', '💰')}
+        {item('equipe', 'Equipe', '🩺')}
         {item('backup', 'Backup', '💾')}
         {item('configuracoes', 'Configurações', '⚙️')}
         <div className="rodape">
@@ -83,6 +125,11 @@ export default function App() {
         </div>
       </nav>
       <main className="conteudo">
+        {pendentes.total > 0 && tela.nome !== 'mensagens' && (
+          <button className="barra-aviso" onClick={() => setTela({ nome: 'mensagens' })}>
+            <span aria-hidden>🔔</span> Mensagens para enviar hoje: {pendentes.resumo}. <u>Abrir</u>
+          </button>
+        )}
         {tela.nome === 'agenda' && <Agenda abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}
         {tela.nome === 'pacientes' && <Pacientes abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}
         {tela.nome === 'paciente' && (
@@ -90,9 +137,26 @@ export default function App() {
         )}
         {tela.nome === 'mensagens' && <Mensagens abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}
         {tela.nome === 'financeiro' && <Financeiro abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}
+        {tela.nome === 'equipe' && <Equipe />}
         {tela.nome === 'backup' && <Backup aoRestaurar={setEstado} />}
         {tela.nome === 'configuracoes' && <Configuracoes />}
       </main>
     </div>
   )
+}
+
+/** Notificação do Windows uma vez por dia, ao abrir o sistema, se houver aniversariante ou confirmação pendente. */
+function avisarWindows(aniversarios: number, confirmacoes: number): void {
+  const hoje = new Date().toDateString()
+  if (localStorage.getItem('aviso-dia') === hoje || (!aniversarios && !confirmacoes)) return
+  localStorage.setItem('aviso-dia', hoje)
+  const partes = [
+    aniversarios && `${aniversarios} aniversariante${aniversarios > 1 ? 's' : ''} hoje`,
+    confirmacoes && `${confirmacoes} consulta${confirmacoes > 1 ? 's' : ''} para confirmar`
+  ].filter(Boolean)
+  try {
+    new Notification('Clinical Dents', { body: partes.join(' · '), silent: true })
+  } catch {
+    /* notificações desativadas no Windows */
+  }
 }

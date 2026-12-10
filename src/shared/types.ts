@@ -72,12 +72,15 @@ export interface Agendamento {
   paciente_nome?: string | null
   paciente_telefone?: string | null
   paciente_alertas?: string | null
+  profissional_id?: number | null // null = dentista titular
+  profissional_nome?: string | null
+  profissional_cor?: string | null
 }
 
 export type AgendamentoInput = Pick<
   Agendamento,
   'paciente_id' | 'inicio' | 'fim' | 'tipo' | 'status' | 'observacao'
->
+> & { profissional_id?: number | null }
 
 export interface HorarioDia {
   aberto: boolean
@@ -206,12 +209,14 @@ export interface Orcamento {
   forma_pagamento: string | null
   observacao: string | null
   aprovado_em: string | null
+  profissional_id: number | null
   itens: OrcamentoItem[]
   subtotal: number // dos itens (aprovados, se aprovado)
   total: number // subtotal menos desconto
 }
 
 export interface OrcamentoInput {
+  profissional_id?: number | null
   validade: string
   desconto_tipo: TipoDesconto
   desconto: number
@@ -240,11 +245,16 @@ export interface Recebimento {
   cancelado: number
   observacao: string | null
   criado_em: string
+  profissional_id: number | null
+  natureza: 'paciente' | 'aluguel' // aluguel = cobrança de uso da sala de outro dentista
+  referencia: string | null
   paciente_nome?: string | null
+  profissional_nome?: string | null
 }
 
 export interface RecebimentoInput {
   paciente_id: number | null
+  profissional_id?: number | null
   descricao: string
   valor: number // total; dividido se parcelas > 1
   vencimento: string
@@ -263,6 +273,8 @@ export interface Despesa {
   dedutivel: number // entra no livro-caixa do Carnê-Leão
   observacao: string | null
   criado_em: string
+  profissional_id?: number | null
+  referencia?: string | null
 }
 
 export type DespesaInput = Omit<Despesa, 'id' | 'criado_em'>
@@ -276,6 +288,7 @@ export interface ResumoFinanceiro {
 }
 
 export interface LinhaCarneLeao {
+  natureza: 'paciente' | 'aluguel'
   pagador_nome: string
   pagador_cpf: string | null
   beneficiario_nome: string
@@ -292,12 +305,14 @@ export interface ItemReceita {
 }
 
 export interface ReceitaDados {
+  profissional_id?: number | null
   itens: ItemReceita[]
   duas_vias: boolean
   data: string
 }
 
 export interface AtestadoDados {
+  profissional_id?: number | null
   modelo: 'comparecimento' | 'afastamento'
   data: string
   texto: string
@@ -329,4 +344,46 @@ export interface CentralMensagens {
   aniversarios: ItemMensagem[]
   retornos: ItemMensagem[]
   cobrancas: ItemMensagem[]
+}
+
+// ---------- Equipe: outros dentistas e acordos ----------
+
+/**
+ * comissao: atende pacientes do consultório; o consultório recebe e repassa um % ao dentista.
+ * aluguel_turno / aluguel_hora / aluguel_mensal: o dentista traz o próprio paciente, recebe dele
+ *   diretamente e paga ao consultório pelo uso da sala.
+ * titular: o dono do consultório (sem repasse).
+ */
+export type Acordo = 'titular' | 'comissao' | 'aluguel_turno' | 'aluguel_hora' | 'aluguel_mensal'
+
+export interface Profissional {
+  id: number
+  nome: string
+  cro: string | null
+  especialidade: string | null
+  cpf: string | null
+  telefone: string | null
+  cor: string
+  acordo: Acordo
+  percentual: number // comissão: % do valor recebido que fica com o dentista
+  valor: number // aluguel: R$ por turno, por hora ou por mês
+  material: 'consultorio' | 'profissional' // quem fornece o material de consumo
+  ativo: number
+  observacao: string | null
+}
+
+export type ProfissionalInput = Omit<Profissional, 'id'>
+
+export interface LinhaRepasse {
+  profissional: Profissional
+  // comissão
+  recebido: number
+  parte_profissional: number
+  // aluguel
+  horas: number
+  turnos: number
+  atendimentos: number
+  cobranca: number
+  // já lançado no financeiro?
+  lancado: boolean
 }

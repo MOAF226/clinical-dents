@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { dataBR, dataISO } from '../lib/formato'
 import { Modal } from './Modal'
 import { BotoesPdf } from './Recebimentos'
+import { SeletorProfissional } from './SeletorProfissional'
 
 export function Documentos(props: { paciente: Paciente; alergias: string | null }) {
   const [lista, setLista] = useState<Documento[]>([])
@@ -85,6 +86,7 @@ function ReceitaForm(props: {
   const [data, setData] = useState(dataISO(new Date()))
   const [duasVias, setDuasVias] = useState(false)
   const [duasViasManual, setDuasViasManual] = useState(false)
+  const [profissional, setProfissional] = useState<number | null>(null)
   const [erro, setErro] = useState('')
 
   // Antibiótico exige receita em 2 vias (a farmácia retém uma): marca sozinho, mas pode desmarcar.
@@ -104,7 +106,7 @@ function ReceitaForm(props: {
     setErro('')
     if (conflito.length && !window.confirm('O paciente tem alergia a penicilina. Emitir a receita mesmo assim?')) return
     try {
-      props.aoEmitir(await api.emitirDocumento(props.paciente.id, 'receita', { itens, duas_vias: duasVias, data }))
+      props.aoEmitir(await api.emitirDocumento(props.paciente.id, 'receita', { itens, duas_vias: duasVias, data, profissional_id: profissional }))
     } catch (e) {
       setErro((e as Error).message)
     }
@@ -178,6 +180,7 @@ function ReceitaForm(props: {
           Data
           <input type="date" value={data} onChange={(e) => setData(e.target.value)} />
         </label>
+        <SeletorProfissional valor={profissional} aoMudar={setProfissional} rotulo="Assinada por" />
         <label className="check" style={{ marginTop: 18 }}>
           <input
             type="checkbox"
@@ -214,6 +217,7 @@ function AtestadoForm(props: { paciente: Paciente; aoFechar: () => void; aoEmiti
   const [fim, setFim] = useState(hh(agora))
   const [dias, setDias] = useState(1)
   const [cid, setCid] = useState('')
+  const [profissional, setProfissional] = useState<number | null>(null)
   const [texto, setTexto] = useState('')
   const [editado, setEditado] = useState(false)
   const [erro, setErro] = useState('')
@@ -226,7 +230,7 @@ function AtestadoForm(props: { paciente: Paciente; aoFechar: () => void; aoEmiti
   async function emitir(): Promise<void> {
     setErro('')
     try {
-      props.aoEmitir(await api.emitirDocumento(props.paciente.id, 'atestado', { modelo, data, texto, cid: cid.trim() }))
+      props.aoEmitir(await api.emitirDocumento(props.paciente.id, 'atestado', { modelo, data, texto, cid: cid.trim(), profissional_id: profissional }))
     } catch (e) {
       setErro((e as Error).message)
     }
@@ -289,6 +293,7 @@ function AtestadoForm(props: { paciente: Paciente; aoFechar: () => void; aoEmiti
             }}
           />
         </label>
+        <SeletorProfissional className="campo span3" valor={profissional} aoMudar={setProfissional} rotulo="Assinado por" />
         <label className="campo span3">
           CID (opcional, só com autorização do paciente)
           <input placeholder="Ex.: K04.0" value={cid} onChange={(e) => setCid(e.target.value)} />

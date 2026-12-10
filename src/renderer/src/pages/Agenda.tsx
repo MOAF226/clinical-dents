@@ -13,6 +13,7 @@ import {
   somarDias
 } from '../lib/formato'
 import { AgendamentoForm } from '../components/AgendamentoForm'
+import { useProfissionais } from '../components/SeletorProfissional'
 
 const ALTURA_LINHA = 30 // px por intervalo da agenda
 
@@ -24,6 +25,8 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
   const [ref, setRef] = useState(() => new Date())
   const [itens, setItens] = useState<Agendamento[]>([])
   const [mostrarCancelados, setMostrarCancelados] = useState(false)
+  const [filtroDentista, setFiltroDentista] = useState<number | 'todos'>('todos')
+  const profissionais = useProfissionais()
   const [editar, setEditar] = useState<{ agendamento?: Agendamento; inicio?: string } | null>(null)
   const [agora, setAgora] = useState(() => new Date())
 
@@ -89,7 +92,12 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
 
   const hoje = dataISO(agora)
   const colunas = `64px repeat(${dias.length}, 1fr)`
-  const visiveis = itens.filter((i) => mostrarCancelados || i.status !== 'cancelado')
+  const titularId = profissionais.find((p) => p.acordo === 'titular')?.id
+  const visiveis = itens.filter(
+    (i) =>
+      (mostrarCancelados || i.status !== 'cancelado') &&
+      (filtroDentista === 'todos' || (i.profissional_id ?? titularId) === filtroDentista)
+  )
   const contagem = (d: Date): number =>
     itens.filter((i) => i.inicio.startsWith(dataISO(d)) && i.tipo !== 'bloqueio' && i.status !== 'cancelado').length
 
@@ -190,12 +198,21 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
                     <div
                       key={ag.id}
                       className={`ag ${classe}`}
-                      style={{ top: top + 1, height: altura }}
+                      style={{
+                        top: top + 1,
+                        height: altura,
+                        ...(ag.profissional_cor && profissionais.length > 1 && ag.status !== 'cancelado'
+                          ? { boxShadow: `inset 4px 0 0 ${ag.profissional_cor}` }
+                          : {})
+                      }}
                       title={[ag.paciente_nome, ag.paciente_alertas, ag.observacao].filter(Boolean).join('\n')}
                       onClick={() => setEditar({ agendamento: ag })}
                     >
                       <b>{ag.inicio.slice(11, 16)}</b>{' '}
                       {ag.tipo === 'bloqueio' ? ag.observacao || 'Bloqueado' : ag.paciente_nome}
+                      {ag.profissional_id && ag.profissional_nome && profissionais.length > 1 && (
+                        <span className="suave"> · {ag.profissional_nome.split(' ').slice(0, 2).join(' ')}</span>
+                      )}
                       {ag.paciente_alertas && <span className="alerta-ponto" title={ag.paciente_alertas}> ⚠</span>}
                       {altura > 34 && ag.tipo !== 'bloqueio' && (
                         <div className="suave" style={{ textTransform: 'capitalize' }}>
@@ -219,6 +236,23 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
           <span style={{ ['--c' as string]: 'var(--vermelho)' }}>Faltou</span>
           <span style={{ ['--c' as string]: '#b8c0cc' }}>Cancelado</span>
         </div>
+        {profissionais.length > 1 && (
+          <div className="legenda">
+            {profissionais.map((p) => (
+              <span key={p.id} style={{ ['--c' as string]: p.cor }}>
+                {p.nome}
+              </span>
+            ))}
+            <select value={filtroDentista} onChange={(e) => setFiltroDentista(e.target.value === 'todos' ? 'todos' : Number(e.target.value))}>
+              <option value="todos">Todos os dentistas</option>
+              {profissionais.map((p) => (
+                <option key={p.id} value={p.id}>
+                  Só {p.nome}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <label className="check" style={{ marginTop: 10 }}>
           <input type="checkbox" checked={mostrarCancelados} onChange={(e) => setMostrarCancelados(e.target.checked)} />
           Mostrar cancelados

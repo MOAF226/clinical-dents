@@ -210,6 +210,31 @@ const MIGRACOES: string[] = [
   );
   CREATE INDEX idx_mensagens_ref ON mensagens(tipo, referencia);
   CREATE INDEX idx_mensagens_paciente ON mensagens(paciente_id);
+  `,
+  // 5: equipe (outros dentistas), dentista de cada consulta e repasses
+  `
+  CREATE TABLE profissionais (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    cro TEXT,
+    especialidade TEXT,
+    cpf TEXT,
+    telefone TEXT,
+    cor TEXT NOT NULL DEFAULT '#1d4d9f',
+    acordo TEXT NOT NULL DEFAULT 'comissao',
+    percentual REAL NOT NULL DEFAULT 0,
+    valor REAL NOT NULL DEFAULT 0,
+    material TEXT NOT NULL DEFAULT 'consultorio',
+    ativo INTEGER NOT NULL DEFAULT 1,
+    observacao TEXT
+  );
+  ALTER TABLE agendamentos ADD COLUMN profissional_id INTEGER REFERENCES profissionais(id);
+  ALTER TABLE orcamentos ADD COLUMN profissional_id INTEGER REFERENCES profissionais(id);
+  ALTER TABLE recebimentos ADD COLUMN profissional_id INTEGER REFERENCES profissionais(id);
+  ALTER TABLE recebimentos ADD COLUMN natureza TEXT NOT NULL DEFAULT 'paciente';
+  ALTER TABLE recebimentos ADD COLUMN referencia TEXT;
+  ALTER TABLE despesas ADD COLUMN profissional_id INTEGER REFERENCES profissionais(id);
+  ALTER TABLE despesas ADD COLUMN referencia TEXT;
   `
 ]
 

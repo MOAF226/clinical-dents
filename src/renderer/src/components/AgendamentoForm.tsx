@@ -5,6 +5,7 @@ import { api } from '../lib/api'
 import { DIAS_SEMANA, dataBR, deISO, linkWhatsApp, minutos, somarMinutos } from '../lib/formato'
 import { Modal } from './Modal'
 import { PacienteForm } from './PacienteForm'
+import { SeletorProfissional } from './SeletorProfissional'
 
 const TIPOS = ['consulta', 'avaliação', 'retorno', 'urgência', 'bloqueio']
 const DURACOES = [15, 30, 45, 60, 90, 120, 180, 240]
@@ -28,6 +29,7 @@ export function AgendamentoForm(props: {
   const [tipo, setTipo] = useState(a?.tipo ?? 'consulta')
   const [status, setStatus] = useState<StatusAgendamento>(a?.status ?? 'agendado')
   const [obs, setObs] = useState(a?.observacao ?? '')
+  const [profissional, setProfissional] = useState<number | null>(a?.profissional_id ?? null)
   const [paciente, setPaciente] = useState<{ id: number; nome: string; tel: string | null } | null>(
     a?.paciente_id ? { id: a.paciente_id, nome: a.paciente_nome ?? '', tel: a.paciente_telefone ?? null } : null
   )
@@ -56,7 +58,8 @@ export function AgendamentoForm(props: {
           fim: somarMinutos(inicio, duracao),
           tipo,
           status,
-          observacao: obs
+          observacao: obs,
+          profissional_id: profissional
         },
         a?.id
       )
@@ -196,6 +199,7 @@ export function AgendamentoForm(props: {
               ))}
             </select>
           </label>
+          <SeletorProfissional valor={profissional} aoMudar={setProfissional} rotulo={bloqueio ? 'Sala reservada para' : 'Dentista'} />
           <label className="campo" style={{ gridColumn: '1 / -1' }}>
             Observação
             <textarea value={obs} onChange={(e) => setObs(e.target.value)} />

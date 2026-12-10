@@ -1,4 +1,7 @@
 import type {
+  LinhaRepasse,
+  Profissional,
+  ProfissionalInput,
   CentralMensagens,
   AtestadoDados,
   Despesa,
@@ -165,6 +168,10 @@ export const api = {
   },
   exportarCarneLeao: (de: string, ate: string) => chamar<boolean>(window.api.exportarCarneLeao(de, ate)),
 
+  listarProfissionais: (incluirInativos = false) => r<Profissional[]>('listarProfissionais', incluirInativos),
+  salvarProfissional: (d: ProfissionalInput, id?: number) => r<Profissional>('salvarProfissional', d, id),
+  repasses: (de: string, ate: string) => r<LinhaRepasse[]>('repasses', de, ate),
+  lancarRepasse: (profissionalId: number, de: string, ate: string) => r<void>('lancarRepasse', profissionalId, de, ate),
   centralMensagens: (data?: string) => r<CentralMensagens>('centralMensagens', data),
   registrarMensagem: (pacienteId: number, tipo: string, referencia: string, texto: string) =>
     r<void>('registrarMensagem', pacienteId, tipo, referencia, texto),

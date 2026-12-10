@@ -1,6 +1,10 @@
 import { createHash, randomBytes } from 'crypto'
 import type { DB } from './db'
 import type {
+  Acordo,
+  LinhaRepasse,
+  Profissional,
+  ProfissionalInput,
   CentralMensagens,
   ItemMensagem,
   AtestadoDados,
@@ -85,6 +89,17 @@ const CAMPOS_PACIENTE = [
 export class Repo {
   constructor(private db: DB) {
     this.semearProcedimentos()
+    this.semearTitular()
+  }
+
+  /** O dentista dono do consultório vira o primeiro profissional da equipe. */
+  private semearTitular(): void {
+    const n = (this.db.prepare('SELECT count(*) AS n FROM profissionais').get() as { n: number }).n
+    if (n > 0) return
+    const cfg = this.configuracoes()
+    this.db
+      .prepare(`INSERT INTO profissionais (nome, cro, cpf, acordo, cor) VALUES (?, ?, ?, 'titular', '#1d4d9f')`)
+      .run(cfg.dentista_nome, cfg.cro || null, cfg.dentista_cpf || null)
   }
 
   private semearProcedimentos(): void {
@@ -235,8 +250,10 @@ export class Repo {
     return this.db
       .prepare(
         `SELECT g.*, p.nome AS paciente_nome, p.telefone AS paciente_telefone,
-           (SELECT a.alertas FROM anamneses a WHERE a.paciente_id = g.paciente_id ORDER BY a.id DESC LIMIT 1) AS paciente_alertas
+           (SELECT a.alertas FROM anamneses a WHERE a.paciente_id = g.paciente_id ORDER BY a.id DESC LIMIT 1) AS paciente_alertas,
+           pr.nome AS profissional_nome, pr.cor AS profissional_cor
          FROM agendamentos g LEFT JOIN pacientes p ON p.id = g.paciente_id
+         LEFT JOIN profissionais pr ON pr.id = g.profissional_id
          WHERE g.inicio < ? AND g.fim > ?
          ORDER BY g.inicio`
       )
@@ -245,7 +262,10 @@ export class Repo {
 
   agendamentosDoPaciente(pacienteId: number): Agendamento[] {
     return this.db
-      .prepare('SELECT * FROM agendamentos WHERE paciente_id = ? ORDER BY inicio DESC')
+      .prepare(
+        `SELECT g.*, pr.nome AS profissional_nome FROM agendamentos g LEFT JOIN profissionais pr ON pr.id = g.profissional_id
+         WHERE g.paciente_id = ? ORDER BY g.inicio DESC`
+      )
       .all(pacienteId) as Agendamento[]
   }
 
@@ -268,13 +288,14 @@ export class Repo {
       dados.fim,
       dados.tipo,
       dados.status,
-      normalizar(dados.observacao)
+      normalizar(dados.observacao),
+      dados.profissional_id ?? null
     ]
     let novoId = id
     if (id) {
       this.db
         .prepare(
-          `UPDATE agendamentos SET paciente_id = ?, inicio = ?, fim = ?, tipo = ?, status = ?, observacao = ?,
+          `UPDATE agendamentos SET paciente_id = ?, inicio = ?, fim = ?, tipo = ?, status = ?, observacao = ?, profissional_id = ?,
            atualizado_em = datetime('now','localtime') WHERE id = ?`
         )
         .run(...valores, id)
@@ -282,7 +303,7 @@ export class Repo {
     } else {
       const r = this.db
         .prepare(
-          'INSERT INTO agendamentos (paciente_id, inicio, fim, tipo, status, observacao) VALUES (?, ?, ?, ?, ?, ?)'
+          'INSERT INTO agendamentos (paciente_id, inicio, fim, tipo, status, observacao, profissional_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
         )
         .run(...valores)
       novoId = Number(r.lastInsertRowid)
@@ -528,13 +549,16 @@ export class Repo {
         d.desconto_tipo === 'percentual' ? 'percentual' : 'valor',
         Math.max(0, Number(d.desconto) || 0),
         normalizar(d.forma_pagamento),
-        normalizar(d.observacao)
+        normalizar(d.observacao),
+        d.profissional_id ?? null
       ]
       if (id) {
         const atual = this.db.prepare('SELECT status FROM orcamentos WHERE id = ?').get(id) as { status: string } | undefined
         if (atual?.status !== 'aberto') throw new Error('Só orçamentos em aberto podem ser editados.')
         this.db
-          .prepare('UPDATE orcamentos SET validade = ?, desconto_tipo = ?, desconto = ?, forma_pagamento = ?, observacao = ? WHERE id = ?')
+          .prepare(
+            'UPDATE orcamentos SET validade = ?, desconto_tipo = ?, desconto = ?, forma_pagamento = ?, observacao = ?, profissional_id = ? WHERE id = ?'
+          )
           .run(...valores, id)
         this.db.prepare('DELETE FROM orcamento_itens WHERE orcamento_id = ?').run(id)
         this.auditar('atualizar', 'orcamentos', id)
@@ -542,7 +566,7 @@ export class Repo {
         novoId = Number(
           this.db
             .prepare(
-              'INSERT INTO orcamentos (paciente_id, validade, desconto_tipo, desconto, forma_pagamento, observacao) VALUES (?, ?, ?, ?, ?, ?)'
+              'INSERT INTO orcamentos (paciente_id, validade, desconto_tipo, desconto, forma_pagamento, observacao, profissional_id) VALUES (?, ?, ?, ?, ?, ?, ?)'
             )
             .run(pacienteId, ...valores).lastInsertRowid
         )
@@ -578,6 +602,7 @@ export class Repo {
       if (total > 0) {
         this.lancarParcelas({
           paciente_id: o.paciente_id,
+          profissional_id: o.profissional_id,
           orcamento_id: id,
           descricao: `Orçamento nº ${id}`,
           valor: total,
@@ -609,7 +634,9 @@ export class Repo {
 
   // ---------- Recebimentos ----------
 
-  private lancarParcelas(d: RecebimentoInput & { orcamento_id?: number | null }): number[] {
+  private lancarParcelas(
+    d: RecebimentoInput & { orcamento_id?: number | null; natureza?: 'paciente' | 'aluguel'; referencia?: string }
+  ): number[] {
     if (!d.descricao?.trim()) throw new Error('Informe a descrição.')
     if (!(Number(d.valor) > 0)) throw new Error('Informe um valor maior que zero.')
     if (!d.vencimento) throw new Error('Informe a data.')
@@ -617,8 +644,9 @@ export class Repo {
     const valores = dividirParcelas(centavos(d.valor), n)
     const hoje = this.hoje()
     const stmt = this.db.prepare(
-      `INSERT INTO recebimentos (paciente_id, orcamento_id, descricao, valor, vencimento, pago_em, forma, parcela, observacao)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO recebimentos (paciente_id, orcamento_id, descricao, valor, vencimento, pago_em, forma, parcela, observacao,
+         profissional_id, natureza, referencia)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     const ids: number[] = []
     valores.forEach((v, i) => {
@@ -632,7 +660,10 @@ export class Repo {
         pago ? hoje : null,
         normalizar(d.forma),
         n > 1 ? `${i + 1}/${n}` : null,
-        normalizar(d.observacao)
+        normalizar(d.observacao),
+        d.profissional_id ?? null,
+        d.natureza ?? 'paciente',
+        d.referencia ?? null
       )
       ids.push(Number(r.lastInsertRowid))
     })
@@ -640,6 +671,12 @@ export class Repo {
   }
 
   criarRecebimento(d: RecebimentoInput): Recebimento[] {
+    if (d.profissional_id) {
+      const p = this.obterProfissional(d.profissional_id)
+      if (p.acordo.startsWith('aluguel')) {
+        throw new Error(`${p.nome} aluga a sala e recebe direto do paciente: este valor não entra no caixa do consultório.`)
+      }
+    }
     let ids: number[] = []
     this.db.transaction(() => {
       ids = this.lancarParcelas(d)
@@ -650,7 +687,10 @@ export class Repo {
 
   obterRecebimento(id: number): Recebimento {
     const r = this.db
-      .prepare('SELECT r.*, p.nome AS paciente_nome FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id WHERE r.id = ?')
+      .prepare(
+        `SELECT r.*, coalesce(p.nome, pr.nome) AS paciente_nome, pr.nome AS profissional_nome FROM recebimentos r
+         LEFT JOIN pacientes p ON p.id = r.paciente_id LEFT JOIN profissionais pr ON pr.id = r.profissional_id WHERE r.id = ?`
+      )
       .get(id) as Recebimento | undefined
     if (!r) throw new Error('Lançamento não encontrado.')
     return r
@@ -660,7 +700,8 @@ export class Repo {
   listarRecebimentos(de: string, ate: string): Recebimento[] {
     return this.db
       .prepare(
-        `SELECT r.*, p.nome AS paciente_nome FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id
+        `SELECT r.*, coalesce(p.nome, pr.nome) AS paciente_nome, pr.nome AS profissional_nome FROM recebimentos r
+         LEFT JOIN pacientes p ON p.id = r.paciente_id LEFT JOIN profissionais pr ON pr.id = r.profissional_id
          WHERE (r.pago_em BETWEEN ? AND ?) OR (r.pago_em IS NULL AND r.vencimento BETWEEN ? AND ?)
          ORDER BY coalesce(r.pago_em, r.vencimento), r.id`
       )
@@ -670,7 +711,8 @@ export class Repo {
   recebimentosEmAtraso(): Recebimento[] {
     return this.db
       .prepare(
-        `SELECT r.*, p.nome AS paciente_nome FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id
+        `SELECT r.*, coalesce(p.nome, pr.nome) AS paciente_nome, pr.nome AS profissional_nome FROM recebimentos r
+         LEFT JOIN pacientes p ON p.id = r.paciente_id LEFT JOIN profissionais pr ON pr.id = r.profissional_id
          WHERE r.pago_em IS NULL AND r.cancelado = 0 AND r.vencimento < ? ORDER BY r.vencimento`
       )
       .all(this.hoje()) as Recebimento[]
@@ -679,7 +721,8 @@ export class Repo {
   recebimentosDoPaciente(pacienteId: number): Recebimento[] {
     return this.db
       .prepare(
-        `SELECT r.*, p.nome AS paciente_nome FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id
+        `SELECT r.*, coalesce(p.nome, pr.nome) AS paciente_nome, pr.nome AS profissional_nome FROM recebimentos r
+         LEFT JOIN pacientes p ON p.id = r.paciente_id LEFT JOIN profissionais pr ON pr.id = r.profissional_id
          WHERE r.paciente_id = ? ORDER BY r.vencimento DESC, r.id DESC`
       )
       .all(pacienteId) as Recebimento[]
@@ -730,6 +773,7 @@ export class Repo {
     if (!(Number(d.valor) > 0)) throw new Error('Informe um valor maior que zero.')
     if (!d.data) throw new Error('Informe a data.')
     const valores = [d.data, d.descricao.trim(), d.categoria || 'Outros', centavos(d.valor), d.dedutivel ? 1 : 0, normalizar(d.observacao)]
+    const extras = [d.profissional_id ?? null, d.referencia ?? null]
     let novoId = id
     if (id) {
       this.db
@@ -739,8 +783,10 @@ export class Repo {
     } else {
       novoId = Number(
         this.db
-          .prepare('INSERT INTO despesas (data, descricao, categoria, valor, dedutivel, observacao) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(...valores).lastInsertRowid
+          .prepare(
+            'INSERT INTO despesas (data, descricao, categoria, valor, dedutivel, observacao, profissional_id, referencia) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+          )
+          .run(...valores, ...extras).lastInsertRowid
       )
       this.auditar('criar', 'despesas', novoId)
     }
@@ -778,8 +824,9 @@ export class Repo {
   carneLeao(de: string, ate: string): LinhaCarneLeao[] {
     const linhas = this.db
       .prepare(
-        `SELECT p.nome, p.cpf, p.responsavel_nome, p.responsavel_cpf, r.paciente_id, r.descricao, r.valor
-         FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id
+        `SELECT p.nome, p.cpf, p.responsavel_nome, p.responsavel_cpf, r.paciente_id, r.descricao, r.valor,
+           r.natureza, pr.nome AS prof_nome, pr.cpf AS prof_cpf
+         FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id LEFT JOIN profissionais pr ON pr.id = r.profissional_id
          WHERE r.cancelado = 0 AND r.pago_em BETWEEN ? AND ?`
       )
       .all(de, ate) as {
@@ -790,14 +837,35 @@ export class Repo {
       paciente_id: number | null
       descricao: string
       valor: number
+      natureza: 'paciente' | 'aluguel'
+      prof_nome: string | null
+      prof_cpf: string | null
     }[]
     const grupos = new Map<string, LinhaCarneLeao>()
     for (const l of linhas) {
+      // Uso da sala por outro dentista: quem paga é o dentista (rendimento de aluguel).
+      if (l.natureza === 'aluguel') {
+        const chave = `aluguel|${l.prof_cpf ?? l.prof_nome}`
+        const g = grupos.get(chave) ?? {
+          natureza: 'aluguel' as const,
+          pagador_nome: l.prof_nome ?? l.descricao,
+          pagador_cpf: l.prof_cpf,
+          beneficiario_nome: l.prof_nome ?? l.descricao,
+          beneficiario_cpf: l.prof_cpf,
+          valor: 0,
+          pagamentos: 0
+        }
+        g.valor = centavos(g.valor + l.valor)
+        g.pagamentos++
+        grupos.set(chave, g)
+        continue
+      }
       const temResp = !!(l.responsavel_nome && l.responsavel_nome.trim())
       const pagadorNome = temResp ? l.responsavel_nome! : (l.nome ?? l.descricao)
       const pagadorCpf = temResp ? l.responsavel_cpf : l.cpf
       const chave = `${pagadorCpf ?? pagadorNome}|${l.paciente_id ?? l.descricao}`
       const g = grupos.get(chave) ?? {
+        natureza: 'paciente' as const,
         pagador_nome: pagadorNome,
         pagador_cpf: pagadorCpf,
         beneficiario_nome: l.nome ?? l.descricao,
@@ -846,6 +914,163 @@ export class Repo {
     return this.obterDocumento(id)
   }
 
+
+
+  // ---------- Equipe e repasses ----------
+
+  listarProfissionais(incluirInativos = false): Profissional[] {
+    return this.db
+      .prepare(`SELECT * FROM profissionais WHERE (? = 1 OR ativo = 1) ORDER BY acordo <> 'titular', nome COLLATE NOCASE`)
+      .all(incluirInativos ? 1 : 0) as Profissional[]
+  }
+
+  obterProfissional(id: number): Profissional {
+    const p = this.db.prepare('SELECT * FROM profissionais WHERE id = ?').get(id) as Profissional | undefined
+    if (!p) throw new Error('Profissional não encontrado.')
+    return p
+  }
+
+  titular(): Profissional {
+    return this.db.prepare(`SELECT * FROM profissionais WHERE acordo = 'titular' ORDER BY id LIMIT 1`).get() as Profissional
+  }
+
+  salvarProfissional(d: ProfissionalInput, id?: number): Profissional {
+    if (!d.nome?.trim()) throw new Error('Informe o nome.')
+    const acordos: Acordo[] = ['titular', 'comissao', 'aluguel_turno', 'aluguel_hora', 'aluguel_mensal']
+    if (!acordos.includes(d.acordo)) throw new Error('Escolha o tipo de acordo.')
+    if (d.acordo === 'comissao' && !(d.percentual > 0 && d.percentual <= 100)) throw new Error('Informe a porcentagem do dentista (entre 1 e 100).')
+    if (d.acordo.startsWith('aluguel') && !(d.valor > 0)) throw new Error('Informe o valor do aluguel da sala.')
+    if (id) {
+      const atual = this.obterProfissional(id)
+      if ((atual.acordo === 'titular') !== (d.acordo === 'titular')) throw new Error('O dentista titular não pode mudar de tipo de acordo.')
+    } else if (d.acordo === 'titular') throw new Error('Já existe um dentista titular.')
+    const valores = [
+      d.nome.trim(),
+      normalizar(d.cro),
+      normalizar(d.especialidade),
+      normalizar(d.cpf),
+      normalizar(d.telefone),
+      d.cor || '#1d4d9f',
+      d.acordo,
+      Number(d.percentual) || 0,
+      centavos(Number(d.valor) || 0),
+      d.material === 'profissional' ? 'profissional' : 'consultorio',
+      d.ativo ? 1 : 0,
+      normalizar(d.observacao)
+    ]
+    let novoId = id
+    if (id) {
+      this.db
+        .prepare(
+          `UPDATE profissionais SET nome = ?, cro = ?, especialidade = ?, cpf = ?, telefone = ?, cor = ?, acordo = ?, percentual = ?,
+           valor = ?, material = ?, ativo = ?, observacao = ? WHERE id = ?`
+        )
+        .run(...valores, id)
+      this.auditar('atualizar', 'profissionais', id)
+    } else {
+      novoId = Number(
+        this.db
+          .prepare(
+            `INSERT INTO profissionais (nome, cro, especialidade, cpf, telefone, cor, acordo, percentual, valor, material, ativo, observacao)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(...valores).lastInsertRowid
+      )
+      this.auditar('criar', 'profissionais', novoId)
+    }
+    return this.obterProfissional(novoId!)
+  }
+
+  /** Quanto cada dentista parceiro tem a receber (comissão) ou a pagar (uso da sala) no período. */
+  repasses(de: string, ate: string): LinhaRepasse[] {
+    const mes = de.slice(0, 7)
+    return this.listarProfissionais(true)
+      .filter((p) => p.acordo !== 'titular')
+      .map((p) => {
+        const recebido = centavos(
+          (
+            this.db
+              .prepare(
+                `SELECT sum(valor) AS v FROM recebimentos WHERE profissional_id = ? AND natureza = 'paciente'
+                 AND cancelado = 0 AND pago_em BETWEEN ? AND ?`
+              )
+              .get(p.id, de, ate) as { v: number | null }
+          ).v ?? 0
+        )
+        const ags = this.db
+          .prepare(
+            `SELECT inicio, fim FROM agendamentos WHERE profissional_id = ? AND status IN ('agendado','confirmado','atendido','faltou')
+             AND substr(inicio, 1, 10) BETWEEN ? AND ?`
+          )
+          .all(p.id, de, ate) as { inicio: string; fim: string }[]
+        const min = (s: string): number => Number(s.slice(11, 13)) * 60 + Number(s.slice(14, 16))
+        const horas = Math.round((ags.reduce((s, a) => s + Math.max(0, min(a.fim) - min(a.inicio)), 0) / 60) * 100) / 100
+        const turnos = new Set(
+          ags.map((a) => {
+            const h = Number(a.inicio.slice(11, 13))
+            return `${a.inicio.slice(0, 10)}-${h < 12 ? 'manha' : h < 18 ? 'tarde' : 'noite'}`
+          })
+        ).size
+        const parte = p.acordo === 'comissao' ? centavos((recebido * p.percentual) / 100) : 0
+        const cobranca =
+          p.acordo === 'aluguel_turno'
+            ? centavos(turnos * p.valor)
+            : p.acordo === 'aluguel_hora'
+              ? centavos(horas * p.valor)
+              : p.acordo === 'aluguel_mensal' && ags.length > 0
+                ? p.valor
+                : 0
+        const ref = `repasse:${p.id}:${mes}`
+        const lancado =
+          !!this.db.prepare('SELECT 1 FROM despesas WHERE referencia = ?').get(ref) ||
+          !!this.db.prepare('SELECT 1 FROM recebimentos WHERE referencia = ? AND cancelado = 0').get(ref)
+        return { profissional: p, recebido, parte_profissional: parte, horas, turnos, atendimentos: ags.length, cobranca, lancado }
+      })
+  }
+
+  /** Lança no financeiro o repasse (despesa) ou a cobrança da sala (a receber) do mês. */
+  lancarRepasse(profissionalId: number, de: string, ate: string): void {
+    const linha = this.repasses(de, ate).find((l) => l.profissional.id === profissionalId)
+    if (!linha) throw new Error('Profissional não encontrado.')
+    if (linha.lancado) throw new Error('Este mês já foi lançado no financeiro.')
+    const p = linha.profissional
+    const mes = de.slice(0, 7)
+    const ref = `repasse:${p.id}:${mes}`
+    const rotuloMes = `${mes.slice(5, 7)}/${mes.slice(0, 4)}`
+    if (p.acordo === 'comissao') {
+      if (!(linha.parte_profissional > 0)) throw new Error('Não há valor a repassar neste mês.')
+      this.salvarDespesa({
+        data: this.hoje() < ate ? this.hoje() : ate,
+        descricao: `Repasse ${p.nome} (${p.percentual}% de ${linha.recebido.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}) · ${rotuloMes}`,
+        categoria: 'Repasse a dentistas',
+        valor: linha.parte_profissional,
+        dedutivel: 0,
+        observacao: null,
+        profissional_id: p.id,
+        referencia: ref
+      })
+    } else {
+      if (!(linha.cobranca > 0)) throw new Error('Não há uso da sala neste mês.')
+      const detalhe =
+        p.acordo === 'aluguel_turno' ? `${linha.turnos} turno(s)` : p.acordo === 'aluguel_hora' ? `${linha.horas} h` : 'mensal'
+      this.db.transaction(() => {
+        const [id] = this.lancarParcelas({
+          paciente_id: null,
+          profissional_id: p.id,
+          natureza: 'aluguel',
+          referencia: ref,
+          descricao: `Uso da sala por ${p.nome} · ${rotuloMes} (${detalhe})`,
+          valor: linha.cobranca,
+          vencimento: this.hoje() < ate ? ate : this.hoje(),
+          parcelas: 1,
+          pago: false,
+          forma: 'Pix',
+          observacao: null
+        })
+        this.auditar('criar', 'recebimentos', id, { ref })
+      })()
+    }
+  }
 
   // ---------- WhatsApp: central de mensagens ----------
 
