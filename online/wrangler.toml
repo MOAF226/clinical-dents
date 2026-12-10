@@ -7,4 +7,4 @@ compatibility_date = "2026-11-01"
 binding = "DB"
 database_name = "clinical-dents-agenda"
 # Preenchido ao criar o banco com: npx wrangler d1 create clinical-dents-agenda
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "cd9bf4bb-d7e1-4413-b8d9-d47eddeb98d8"
