@@ -27,6 +27,7 @@ import {
   type ConfigCliente
 } from './central'
 import { LOGO_SIMBOLO } from '@shared/marca'
+import { estadoAtualizacao, iniciarAtualizacoes, instalarAgora, procurarAtualizacao } from './atualizacao'
 
 // Datas, horas e corretor ortográfico em português, qualquer que seja o idioma do Windows.
 app.commandLine.appendSwitch('lang', 'pt-BR')
@@ -887,6 +888,20 @@ function registrarIpc(): void {
   ipcMain.handle('agendaOnline:sincronizar', () => chamar('agendaOnline:sincronizar'))
 
   // ---------- Rede do consultório ----------
+  // ---------- Atualização automática ----------
+  ipcMain.handle('atualizacao:estado', () => estadoAtualizacao())
+  ipcMain.handle('atualizacao:procurar', () => procurarAtualizacao())
+  ipcMain.handle('atualizacao:instalar', () =>
+    instalarAgora(() => {
+      // Backup e banco fechado antes de o instalador substituir os arquivos.
+      saindo = true
+      backupSeVencido(1)
+      sessao = null
+      fecharBanco()
+      limparPasta(pastaTemp)
+    })
+  )
+
   ipcMain.handle('rede:estado', () => estadoRede())
 
   // Liga a central neste computador (precisa de administrador ou desenvolvedor logado aqui).
@@ -1010,6 +1025,7 @@ if (!app.requestSingleInstanceLock()) {
     registrarIpc()
     criarJanela()
     if (rede.modo === 'servidor') await ligarServidor()
+    iniciarAtualizacoes(() => janela)
   })
   app.on('before-quit', () => {
     saindo = true

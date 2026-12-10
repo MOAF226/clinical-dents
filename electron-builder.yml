@@ -1,10 +1,14 @@
 appId: br.com.clinicaldents.app
 productName: Clinical Dents
+copyright: Clinical Dents
 directories:
   buildResources: build
 files:
   - '!**/.vscode/*'
   - '!src/*'
+  - '!online/*'
+  - '!recursos/*'
+  - '!scripts/*'
   - '!electron.vite.config.*'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
   - '!{README.md,PLANO.md}'
@@ -12,9 +16,28 @@ asarUnpack:
   - '**/*.node'
 win:
   target: nsis
+  icon: build/icon.ico
+  executableName: Clinical Dents
 nsis:
   oneClick: false
+  perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: always
+  createStartMenuShortcut: true
   shortcutName: Clinical Dents
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/uninstallerSidebar.bmp
+  uninstallDisplayName: Clinical Dents
+  artifactName: Clinical-Dents-Setup-${version}.${ext}
+  language: '1046'
+  deleteAppDataOnUninstall: false
+# Versões novas vão para um repositório público só de instaladores (sem código, sem dados).
+publish:
+  provider: github
+  owner: MOAF226
+  repo: clinical-dents-atualizacoes
+  releaseType: release
 npmRebuild: true

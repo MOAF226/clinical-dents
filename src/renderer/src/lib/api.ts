@@ -34,6 +34,7 @@ import type {
   EstadoApp,
   EstadoBackup,
   EstadoRede,
+  EstadoAtualizacao,
   CentralAchada,
   Paciente,
   PacienteInput,
@@ -82,6 +83,11 @@ interface ApiBruta {
     estado(): Promise<EstadoAgendaOnline>
     sincronizar(): Promise<EstadoAgendaOnline>
   }
+  atualizacao: {
+    estado(): Promise<EstadoAtualizacao>
+    procurar(): Promise<EstadoAtualizacao>
+    instalar(): Promise<void>
+  }
   rede: {
     estado(): Promise<EstadoRede>
     ligarCentral(): Promise<EstadoRede>
@@ -90,7 +96,7 @@ interface ApiBruta {
     parear(endereco: string, codigo: string): Promise<EstadoApp>
     desconectar(): Promise<EstadoApp>
   }
-  aoAviso(canal: 'agenda-online:novas' | 'navegar', fn: (dado: unknown) => void): () => void
+  aoAviso(canal: 'agenda-online:novas' | 'navegar' | 'atualizacao', fn: (dado: unknown) => void): () => void
 }
 
 export interface NovoUsuario {
@@ -233,6 +239,11 @@ export const api = {
     estado: () => chamar<EstadoAgendaOnline>(window.api.agendaOnline.estado()),
     sincronizar: () => chamar<EstadoAgendaOnline>(window.api.agendaOnline.sincronizar())
   },
+  atualizacao: {
+    estado: () => chamar<EstadoAtualizacao>(window.api.atualizacao.estado()),
+    procurar: () => chamar<EstadoAtualizacao>(window.api.atualizacao.procurar()),
+    instalar: () => chamar<void>(window.api.atualizacao.instalar())
+  },
   rede: {
     estado: () => chamar<EstadoRede>(window.api.rede.estado()),
     ligarCentral: () => chamar<EstadoRede>(window.api.rede.ligarCentral()),
@@ -241,7 +252,7 @@ export const api = {
     parear: (endereco: string, codigo: string) => chamar<EstadoApp>(window.api.rede.parear(endereco, codigo)),
     desconectar: () => chamar<EstadoApp>(window.api.rede.desconectar())
   },
-  aoAviso: (canal: 'agenda-online:novas' | 'navegar', fn: (dado: unknown) => void) => window.api.aoAviso(canal, fn),
+  aoAviso: (canal: 'agenda-online:novas' | 'navegar' | 'atualizacao', fn: (dado: unknown) => void) => window.api.aoAviso(canal, fn),
 
   backup: {
     estado: () => chamar<EstadoBackup>(window.api.backup.estado()),

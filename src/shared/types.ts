@@ -179,6 +179,14 @@ export type EstadoRede =
     }
   | { modo: 'cliente'; central: { nome: string; endereco: string } }
 
+export interface EstadoAtualizacao {
+  situacao: 'atual' | 'procurando' | 'baixando' | 'pronta'
+  versao_atual: string
+  versao_nova: string | null
+  progresso: number
+  erro: string | null
+}
+
 export interface CentralAchada {
   endereco: string
   porta: number

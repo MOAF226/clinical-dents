@@ -6,6 +6,7 @@ import { Usuarios } from './pages/Usuarios'
 import { MinhaSenha } from './components/MinhaSenha'
 import { Ajuda } from './components/Ajuda'
 import { Novidades } from './components/Novidades'
+import { AvisoAtualizacao } from './components/Atualizacao'
 import { api } from './lib/api'
 import { LOGO_SIMBOLO_BRANCO } from '@shared/marca'
 import { Entrada } from './pages/Entrada'
@@ -158,6 +159,7 @@ export default function App() {
         {gestor && item('usuarios', 'Usuários', '👥')}
         {gestor && item('configuracoes', 'Configurações', '⚙️')}
         <div className="rodape">
+          <AvisoAtualizacao />
           {rede.modo === 'cliente' && (
             <div className="selo-rede" title={`Os dados ficam no computador ${rede.central.nome} (${rede.central.endereco}).`}>
               <span className="luz" /> Usando os dados da recepção

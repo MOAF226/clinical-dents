@@ -41,6 +41,11 @@ const api = {
     estado: () => ipcRenderer.invoke('agendaOnline:estado'),
     sincronizar: () => ipcRenderer.invoke('agendaOnline:sincronizar')
   },
+  atualizacao: {
+    estado: () => ipcRenderer.invoke('atualizacao:estado'),
+    procurar: () => ipcRenderer.invoke('atualizacao:procurar'),
+    instalar: () => ipcRenderer.invoke('atualizacao:instalar')
+  },
   rede: {
     estado: () => ipcRenderer.invoke('rede:estado'),
     ligarCentral: () => ipcRenderer.invoke('rede:ligarCentral'),
@@ -50,7 +55,7 @@ const api = {
     desconectar: () => ipcRenderer.invoke('rede:desconectar')
   },
   /** Avisos do processo principal (pedido novo chegou, clique na notificação). */
-  aoAviso: (canal: 'agenda-online:novas' | 'navegar', fn: (dado: unknown) => void) => {
+  aoAviso: (canal: 'agenda-online:novas' | 'navegar' | 'atualizacao', fn: (dado: unknown) => void) => {
     const h = (_e: unknown, dado: unknown): void => fn(dado)
     ipcRenderer.on(canal, h)
     return () => ipcRenderer.removeListener(canal, h)

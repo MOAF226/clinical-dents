@@ -14,7 +14,8 @@ npm install
 npm run dist
 
 $versao = (Get-Content package.json -Raw | ConvertFrom-Json).version
-$instalador = "dist\Clinical Dents Setup $versao.exe"
+$instalador = "dist\Clinical-Dents-Setup-$versao.exe"
+if (-not (Test-Path $instalador)) { $instalador = "dist\Clinical Dents Setup $versao.exe" }
 Write-Host "Instalando a versão $versao..."
 Stop-Process -Name 'Clinical Dents' -ErrorAction SilentlyContinue
 Start-Process -FilePath $instalador -ArgumentList '/S' -Wait

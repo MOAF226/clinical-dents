@@ -101,3 +101,12 @@ O código fica em github.com/MOAF226/clinical-dents (privado). Para instalar a v
 - Tour guiado animado (destaque, cursor que anda e clica, balão com progresso): visão geral, agendar, paciente, receita,
   mensagens, financeiro e backup. Passos de telas que o perfil não vê são pulados. Na primeira entrada a ajuda se apresenta.
 - Janela "Novidades da versão" depois de cada atualização (src/shared/novidades.ts: a primeira entrada é a versão atual).
+
+## 0.10.0
+
+- Ícone e instalador com a logo (build/icon.ico, barra lateral do instalador). Instalador: Clinical-Dents-Setup-<versão>.exe.
+- Atualização automática (electron-updater): confere ao abrir e a cada 4 horas em github.com/MOAF226/clinical-dents-atualizacoes
+  (repositório público só com instaladores), baixa em segundo plano, aviso verde no menu para reiniciar e atualizar;
+  se ninguém clicar, instala ao fechar. Configurações › Versão do sistema mostra a versão e "Procurar atualização agora".
+- Publicar uma versão: suba "version" no package.json, adicione a entrada em src/shared/novidades.ts e rode
+  scripts\publicar.ps1 no PC (precisa do GitHub CLI logado: winget install GitHub.cli ; gh auth login).

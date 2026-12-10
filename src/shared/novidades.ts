@@ -9,6 +9,17 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    versao: '0.10.0',
+    data: '2026-12-10',
+    itens: [
+      {
+        titulo: 'O sistema se atualiza sozinho',
+        texto: 'Quando sair uma versão nova, ela é baixada pela internet sem atrapalhar o trabalho. Aparece um aviso verde no menu: é só clicar para reiniciar e atualizar (ou ela instala sozinha na próxima vez que o sistema fechar).'
+      },
+      { titulo: 'Ícone e instalador com a logo', texto: 'O Clinical Dents agora tem o ícone da Clinical Dents na área de trabalho e na barra de tarefas.' }
+    ]
+  },
+  {
     versao: '0.9.0',
     data: '2026-12-10',
     itens: [

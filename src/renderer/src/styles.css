@@ -338,3 +338,18 @@ button.cor { all: unset; cursor: pointer; width: 26px; height: 26px; border-radi
 .novidades li b { color: var(--azul); }
 .novidades li span { font-size: 13.5px; line-height: 1.45; }
 .novidades li .btn { margin-top: 4px; }
+
+/* ---------- Atualização ---------- */
+.atualizacao { margin: 0 8px 8px; border-radius: 10px; font: inherit; color: #fff; text-align: left; }
+.atualizacao.baixando { padding: 8px 10px; font-size: 12px; background: rgba(255, 255, 255, 0.08); }
+.atualizacao .barra { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.2); margin-top: 6px; overflow: hidden; }
+.atualizacao .barra i { display: block; height: 100%; background: #7cc4ff; transition: width 0.4s; }
+.atualizacao.pronta {
+  display: flex; align-items: center; gap: 10px; width: calc(100% - 16px); padding: 10px 12px; cursor: pointer;
+  border: 0; background: linear-gradient(135deg, #2f9e6a, #23845a); font-size: 13px; font-weight: 600;
+  box-shadow: 0 4px 14px rgba(35, 132, 90, 0.4); animation: atualizacao-brilho 2.4s ease-in-out infinite;
+}
+.atualizacao.pronta small { display: block; font-weight: 400; opacity: 0.85; font-size: 11.5px; }
+.atualizacao.pronta .seta { font-size: 18px; animation: atualizacao-seta 1.4s ease-in-out infinite; }
+@keyframes atualizacao-seta { 0%, 100% { transform: translateY(1px) } 50% { transform: translateY(-3px) } }
+@keyframes atualizacao-brilho { 0%, 100% { box-shadow: 0 4px 14px rgba(35, 132, 90, 0.35) } 50% { box-shadow: 0 4px 22px rgba(47, 158, 106, 0.7) } }

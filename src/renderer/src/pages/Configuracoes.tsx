@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { DIAS_SEMANA, mascararCPF } from '../lib/formato'
 import { ProcedimentosConfig } from '../components/ProcedimentosConfig'
 import { RedeConsultorio } from '../components/Rede'
+import { VersaoSistema } from '../components/Atualizacao'
 import { MODELOS_PADRAO, ROTULOS_MENSAGEM, VARIAVEIS, type TipoMensagem } from '@shared/mensagens'
 
 export function Configuracoes(props: { aoMudarRede: (r: EstadoRede) => void; aoSairDaRede: (e: EstadoApp) => void }) {
@@ -251,6 +252,8 @@ export function Configuracoes(props: { aoMudarRede: (r: EstadoRede) => void; aoS
           ficar mais de 3 dias desligado, a página para de mostrar horários até ele voltar.
         </p>
       </div>
+
+      <VersaoSistema />
 
       <RedeConsultorio aoMudarRede={props.aoMudarRede} aoSairDaRede={props.aoSairDaRede} />
 
