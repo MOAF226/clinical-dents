@@ -4,9 +4,10 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
 Write-Host 'Baixando a versão mais nova do GitHub...'
-# Este PC só recebe atualizações: qualquer mudança local no código é descartada (os dados ficam fora desta pasta).
-git fetch origin
-git reset --hard origin/main
+# Este PC só recebe atualizações. Se o npm mexeu em algum arquivo (ex.: package-lock.json), a mudança
+# é guardada com git stash (nada se perde) antes de baixar a versão nova.
+git stash push --quiet
+git pull --ff-only
 
 Write-Host 'Instalando dependências e gerando o instalador...'
 npm install
