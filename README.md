@@ -51,3 +51,7 @@ A senha criada no primeiro acesso criptografa o banco e todos os backups. **Sem 
 - Tudo que muda é registrado na tabela `auditoria`.
 - O sistema se bloqueia após 15 minutos sem uso.
 - Como o sistema não tem certificação SBIS/NGS2, documentos com valor legal devem ser impressos e assinados.
+
+## Atualizar o app no consultório
+
+O código fica em github.com/MOAF226/clinical-dents (privado). Para instalar a versão mais nova no PC, rode `scripts\atualizar.ps1` (botão direito › Executar com o PowerShell). Ele faz `git pull`, gera o instalador e instala por cima, sem mexer nos dados (que ficam em `%APPDATA%\Clinical Dents` e nos backups).
