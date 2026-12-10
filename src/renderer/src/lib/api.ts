@@ -1,4 +1,5 @@
 import type {
+  CentralMensagens,
   AtestadoDados,
   Despesa,
   DespesaInput,
@@ -57,6 +58,7 @@ interface ApiBruta {
     salvar(tipo: TipoPdf, id: number): Promise<boolean>
   }
   exportarCarneLeao(de: string, ate: string): Promise<boolean>
+  abrirWhatsApp(url: string): Promise<void>
   abrirPasta(pasta: string): Promise<string>
 }
 
@@ -162,6 +164,13 @@ export const api = {
     salvar: (tipo: TipoPdf, id: number) => chamar<boolean>(window.api.pdf.salvar(tipo, id))
   },
   exportarCarneLeao: (de: string, ate: string) => chamar<boolean>(window.api.exportarCarneLeao(de, ate)),
+
+  centralMensagens: (data?: string) => r<CentralMensagens>('centralMensagens', data),
+  registrarMensagem: (pacienteId: number, tipo: string, referencia: string, texto: string) =>
+    r<void>('registrarMensagem', pacienteId, tipo, referencia, texto),
+  mensagensDoPaciente: (pacienteId: number) =>
+    r<{ tipo: string; texto: string; canal: string; enviado_em: string }[]>('mensagensDoPaciente', pacienteId),
+  abrirWhatsApp: (url: string) => chamar<void>(window.api.abrirWhatsApp(url)),
 
   backup: {
     estado: () => chamar<EstadoBackup>(window.api.backup.estado()),

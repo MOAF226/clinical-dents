@@ -26,6 +26,7 @@ const api = {
     salvar: (tipo: string, id: number) => ipcRenderer.invoke('pdf:salvar', tipo, id)
   },
   exportarCarneLeao: (de: string, ate: string) => ipcRenderer.invoke('financeiro:exportarCarneLeao', de, ate),
+  abrirWhatsApp: (url: string) => ipcRenderer.invoke('shell:abrirWhatsApp', url),
   abrirPasta: (pasta: string) => ipcRenderer.invoke('shell:abrirPasta', pasta)
 }
 

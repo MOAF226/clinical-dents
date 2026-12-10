@@ -1,0 +1,78 @@
+// Modelos de mensagem do WhatsApp e montagem dos links de envio.
+
+export type TipoMensagem = 'confirmacao' | 'aniversario' | 'retorno' | 'cobranca'
+
+export const MODELOS_PADRAO: Record<TipoMensagem, string> = {
+  confirmacao:
+    'Olá, {nome}! Aqui é da {consultorio}. Passando para lembrar da sua consulta {quando}, às {hora}. Podemos confirmar? Se precisar remarcar, é só responder esta mensagem.',
+  aniversario:
+    'Feliz aniversário, {nome}! 🎉 Toda a equipe da {consultorio} deseja um dia muito especial e um sorriso cheio de saúde.',
+  retorno:
+    'Olá, {nome}! Aqui é da {consultorio}. Já faz {tempo} desde a sua última consulta. Que tal agendar uma revisão? É só responder esta mensagem com o melhor dia e horário.',
+  cobranca:
+    'Olá, {nome}! Aqui é da {consultorio}. Consta em aberto {descricao} no valor de {valor}, com vencimento em {vencimento}. Se já pagou, por favor desconsidere. Qualquer dúvida, estamos à disposição.'
+}
+
+export const ROTULOS_MENSAGEM: Record<TipoMensagem, string> = {
+  confirmacao: 'Confirmação de consulta',
+  aniversario: 'Aniversário',
+  retorno: 'Lembrete de retorno',
+  cobranca: 'Parcela em atraso'
+}
+
+export const VARIAVEIS: Record<TipoMensagem, string[]> = {
+  confirmacao: ['{nome}', '{consultorio}', '{quando}', '{data}', '{hora}'],
+  aniversario: ['{nome}', '{consultorio}'],
+  retorno: ['{nome}', '{consultorio}', '{tempo}', '{ultima}'],
+  cobranca: ['{nome}', '{consultorio}', '{descricao}', '{valor}', '{vencimento}']
+}
+
+export function preencher(modelo: string, valores: Record<string, string>): string {
+  return modelo.replace(/\{(\w+)\}/g, (m, k: string) => (k in valores ? valores[k] : m))
+}
+
+export function primeiroNome(nome: string): string {
+  const n = nome.trim().split(/\s+/)[0] ?? ''
+  return n.charAt(0).toUpperCase() + n.slice(1).toLowerCase()
+}
+
+/** Número no formato internacional (55 + DDD + número) ou null se inválido. */
+export function numeroWhatsApp(telefone: string | null | undefined): string | null {
+  const d = (telefone ?? '').replace(/\D/g, '')
+  if (d.length < 10) return null
+  return d.length <= 11 ? `55${d}` : d
+}
+
+export type ModoWhatsApp = 'web' | 'app'
+
+/** Link que abre a conversa já com o texto: no WhatsApp Web (navegador) ou no aplicativo do Windows. */
+export function linkEnvio(modo: ModoWhatsApp, telefone: string | null | undefined, texto: string): string | null {
+  const n = numeroWhatsApp(telefone)
+  if (!n) return null
+  const t = encodeURIComponent(texto)
+  return modo === 'app' ? `whatsapp://send?phone=${n}&text=${t}` : `https://web.whatsapp.com/send?phone=${n}&text=${t}`
+}
+
+const DIAS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']
+
+/** "amanhã, terça-feira (15/12)" ou "na segunda-feira (15/12)" conforme a distância de hoje. */
+export function quando(dataISO: string, hojeISO: string): string {
+  const [a, m, d] = dataISO.split('-').map(Number)
+  const alvo = new Date(a, m - 1, d)
+  const [ha, hm, hd] = hojeISO.split('-').map(Number)
+  const dias = Math.round((alvo.getTime() - new Date(ha, hm - 1, hd).getTime()) / 86400000)
+  const dm = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`
+  if (dias === 0) return `hoje (${dm})`
+  if (dias === 1) return `amanhã, ${DIAS[alvo.getDay()]} (${dm})`
+  const art = alvo.getDay() === 0 || alvo.getDay() === 6 ? 'no' : 'na'
+  return `${art} ${DIAS[alvo.getDay()]} (${dm})`
+}
+
+export function tempoDesde(dataISO: string, hojeISO: string): string {
+  const [a, m] = dataISO.split('-').map(Number)
+  const [ha, hm] = hojeISO.split('-').map(Number)
+  const meses = (ha - a) * 12 + (hm - m)
+  if (meses >= 24) return `${Math.floor(meses / 12)} anos`
+  if (meses >= 12) return meses >= 18 ? 'mais de um ano e meio' : 'mais de um ano'
+  return `${Math.max(1, meses)} ${meses === 1 ? 'mês' : 'meses'}`
+}

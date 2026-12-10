@@ -196,6 +196,20 @@ const MIGRACOES: string[] = [
   BEGIN SELECT RAISE(ABORT, 'Documento emitido não pode ser alterado.'); END;
   CREATE TRIGGER documento_sem_exclusao BEFORE DELETE ON documentos
   BEGIN SELECT RAISE(ABORT, 'Documento emitido não pode ser apagado.'); END;
+  `,
+  // 4: WhatsApp (histórico de mensagens enviadas)
+  `
+  CREATE TABLE mensagens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    paciente_id INTEGER REFERENCES pacientes(id),
+    tipo TEXT NOT NULL,
+    referencia TEXT NOT NULL,
+    texto TEXT NOT NULL,
+    canal TEXT NOT NULL DEFAULT 'manual',
+    enviado_em TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX idx_mensagens_ref ON mensagens(tipo, referencia);
+  CREATE INDEX idx_mensagens_paciente ON mensagens(paciente_id);
   `
 ]
 

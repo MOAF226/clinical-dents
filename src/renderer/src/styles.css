@@ -170,3 +170,16 @@ table.tabela { width: 100%; border-collapse: collapse; }
 .item-receita { border: 1px solid var(--borda); border-radius: 10px; padding: 10px; margin-bottom: 8px; background: #fbfcfe; }
 .tabela tfoot td { border-bottom: none; }
 .abas { flex-wrap: wrap; }
+
+/* Fase 4: mensagens */
+.msg-linha { display: grid; grid-template-columns: 240px 1fr auto; gap: 16px; align-items: center; padding: 14px 18px; border-bottom: 1px solid var(--borda); }
+.msg-linha:last-child { border-bottom: none; }
+.msg-linha.enviada { background: #fbfcfe; }
+.msg-linha.enviada .balao { opacity: 0.6; }
+.msg-quem { display: flex; gap: 12px; align-items: center; }
+.msg-hora { font-family: 'Manrope', sans-serif; font-weight: 800; color: var(--azul); font-size: 16px; min-width: 48px; }
+.balao { background: #e7f7e4; border-radius: 10px 10px 10px 2px; padding: 8px 12px; font-size: 13px; line-height: 1.45; cursor: text; white-space: pre-wrap; }
+.balao:hover { box-shadow: 0 0 0 2px var(--azul-claro-2); }
+.msg-acoes { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 170px; }
+.msg-acoes .selo { text-align: center; }
+.btn.sel-verde { background: var(--verde-claro); color: var(--verde); border-color: var(--verde); font-weight: 500; }

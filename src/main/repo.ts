@@ -1,6 +1,8 @@
 import { createHash, randomBytes } from 'crypto'
 import type { DB } from './db'
 import type {
+  CentralMensagens,
+  ItemMensagem,
   AtestadoDados,
   Despesa,
   DespesaInput,
@@ -32,6 +34,7 @@ import type {
 } from '@shared/types'
 import { calcularAlertas } from '@shared/anamnese'
 import { PROCEDIMENTOS_PADRAO } from '@shared/odonto'
+import { MODELOS_PADRAO, primeiroNome, quando, tempoDesde } from '@shared/mensagens'
 import { calcularTotal, centavos, dividirParcelas, somarMeses } from '@shared/financeiro'
 
 const CONFIG_PADRAO: Configuracoes = {
@@ -55,7 +58,10 @@ const CONFIG_PADRAO: Configuracoes = {
     { aberto: true, inicio: '10:00', fim: '14:00' } // sábado
   ],
   backup_pasta_extra: '',
-  backup_ultimo: ''
+  backup_ultimo: '',
+  whatsapp_modo: 'web',
+  retorno_meses: 6,
+  mensagens: { ...MODELOS_PADRAO }
 }
 
 // Configurações que nunca saem do processo principal.
@@ -114,6 +120,8 @@ export class Repo {
         cfg[l.chave] = l.valor
       }
     }
+    // Modelos novos que ainda não foram personalizados vêm do padrão.
+    cfg.mensagens = { ...MODELOS_PADRAO, ...((cfg.mensagens as object) ?? {}) }
     return cfg as unknown as Configuracoes
   }
 
@@ -836,6 +844,123 @@ export class Repo {
     )
     this.auditar('emitir', 'documentos', id, { tipo })
     return this.obterDocumento(id)
+  }
+
+
+  // ---------- WhatsApp: central de mensagens ----------
+
+  /** Próximo dia com expediente depois de hoje (sexta → sábado ou segunda, conforme os horários). */
+  proximoDiaUtil(): string {
+    const cfg = this.configuracoes()
+    const [a, m, d] = this.hoje().split('-').map(Number)
+    for (let i = 1; i <= 7; i++) {
+      const dt = new Date(a, m - 1, d + i)
+      if (cfg.horarios[dt.getDay()]?.aberto) {
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+      }
+    }
+    return this.hoje()
+  }
+
+  private ultimaMensagem(tipo: string, referencia: string): string | null {
+    const r = this.db
+      .prepare('SELECT max(enviado_em) AS t FROM mensagens WHERE tipo = ? AND referencia = ?')
+      .get(tipo, referencia) as { t: string | null }
+    return r.t
+  }
+
+  centralMensagens(dataConfirmacao?: string): CentralMensagens {
+    const cfg = this.configuracoes()
+    const hoje = this.hoje()
+    const alvo = dataConfirmacao || this.proximoDiaUtil()
+    const consultorio = cfg.consultorio_nome
+    type P = { id: number; nome: string; whatsapp: string | null; telefone: string | null; whatsapp_optin: number }
+    const base = (tipo: ItemMensagem['tipo'], referencia: string, p: P, dados: Record<string, string>): ItemMensagem => ({
+      tipo,
+      referencia,
+      paciente_id: p.id,
+      paciente_nome: p.nome,
+      telefone: p.whatsapp || p.telefone,
+      optin: p.whatsapp_optin,
+      enviada_em: this.ultimaMensagem(tipo, referencia),
+      dados: { nome: primeiroNome(p.nome), consultorio, ...dados }
+    })
+
+    const ags = this.db
+      .prepare(
+        `SELECT g.id AS ag_id, g.inicio, g.status, p.id, p.nome, p.whatsapp, p.telefone, p.whatsapp_optin
+         FROM agendamentos g JOIN pacientes p ON p.id = g.paciente_id
+         WHERE substr(g.inicio, 1, 10) = ? AND g.status IN ('agendado','confirmado') ORDER BY g.inicio`
+      )
+      .all(alvo) as (P & { ag_id: number; inicio: string; status: ItemMensagem['status'] })[]
+    const confirmacoes = ags.map((g) => ({
+      ...base('confirmacao', `${g.ag_id}@${g.inicio}`, g, {
+        quando: quando(alvo, hoje),
+        data: `${alvo.slice(8, 10)}/${alvo.slice(5, 7)}`,
+        hora: g.inicio.slice(11, 16)
+      }),
+      agendamento_id: g.ag_id,
+      status: g.status
+    }))
+
+    const aniversarios = (
+      this.db
+        .prepare(
+          `SELECT id, nome, whatsapp, telefone, whatsapp_optin FROM pacientes
+           WHERE ativo = 1 AND nascimento IS NOT NULL AND substr(nascimento, 6, 5) = ? ORDER BY nome`
+        )
+        .all(hoje.slice(5, 10)) as P[]
+    ).map((p) => base('aniversario', `${p.id}@${hoje.slice(0, 4)}`, p, {}))
+
+    const meses = Math.max(1, Number(cfg.retorno_meses) || 6)
+    const retornos = (
+      this.db
+        .prepare(
+          `SELECT * FROM (
+             SELECT p.id, p.nome, p.whatsapp, p.telefone, p.whatsapp_optin,
+               (SELECT max(substr(g.inicio,1,10)) FROM agendamentos g WHERE g.paciente_id = p.id AND g.status = 'atendido') AS ultima,
+               (SELECT count(*) FROM agendamentos g WHERE g.paciente_id = p.id AND g.status IN ('agendado','confirmado') AND g.inicio >= ?) AS futuras
+             FROM pacientes p WHERE p.ativo = 1)
+           WHERE ultima IS NOT NULL AND ultima <= date(?, ?) AND futuras = 0
+           ORDER BY ultima LIMIT 100`
+        )
+        .all(hoje, hoje, `-${meses} months`) as (P & { ultima: string })[]
+    ).map((p) =>
+      base('retorno', `${p.id}@${p.ultima}`, p, {
+        tempo: tempoDesde(p.ultima, hoje),
+        ultima: `${p.ultima.slice(8, 10)}/${p.ultima.slice(5, 7)}/${p.ultima.slice(0, 4)}`
+      })
+    )
+
+    const cobrancas = (
+      this.db
+        .prepare(
+          `SELECT r.id AS rec_id, r.descricao, r.parcela, r.valor, r.vencimento, p.id, p.nome, p.whatsapp, p.telefone, p.whatsapp_optin
+           FROM recebimentos r JOIN pacientes p ON p.id = r.paciente_id
+           WHERE r.pago_em IS NULL AND r.cancelado = 0 AND r.vencimento < ? ORDER BY r.vencimento`
+        )
+        .all(hoje) as (P & { rec_id: number; descricao: string; parcela: string | null; valor: number; vencimento: string })[]
+    ).map((r) =>
+      base('cobranca', `${r.rec_id}`, r, {
+        descricao: `${r.descricao}${r.parcela ? ` (parcela ${r.parcela})` : ''}`,
+        valor: r.valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }),
+        vencimento: `${r.vencimento.slice(8, 10)}/${r.vencimento.slice(5, 7)}/${r.vencimento.slice(0, 4)}`
+      })
+    )
+
+    return { data_confirmacao: alvo, confirmacoes, aniversarios, retornos, cobrancas }
+  }
+
+  registrarMensagem(pacienteId: number, tipo: string, referencia: string, texto: string, canal = 'manual'): void {
+    this.db
+      .prepare('INSERT INTO mensagens (paciente_id, tipo, referencia, texto, canal) VALUES (?, ?, ?, ?, ?)')
+      .run(pacienteId, tipo, referencia, texto, canal)
+  }
+
+  mensagensDoPaciente(pacienteId: number): { tipo: string; texto: string; canal: string; enviado_em: string }[] {
+    return this.db
+      .prepare('SELECT tipo, texto, canal, enviado_em FROM mensagens WHERE paciente_id = ? ORDER BY id DESC LIMIT 100')
+      .all(pacienteId) as { tipo: string; texto: string; canal: string; enviado_em: string }[]
   }
 
   private hoje(): string {

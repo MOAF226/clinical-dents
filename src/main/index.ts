@@ -134,7 +134,10 @@ const METODOS_REPO = new Set([
   'resumoFinanceiro',
   'carneLeao',
   'documentos',
-  'emitirDocumento'
+  'emitirDocumento',
+  'centralMensagens',
+  'registrarMensagem',
+  'mensagensDoPaciente'
 ])
 
 function registrarIpc(): void {
@@ -377,6 +380,18 @@ function registrarIpc(): void {
     // BOM para o Excel reconhecer os acentos.
     writeFileSync(destino.filePath, '\ufeff' + csv, 'utf8')
     return true
+  })
+
+  // Abre a conversa no WhatsApp (Web no navegador ou aplicativo do Windows).
+  ipcMain.handle('shell:abrirWhatsApp', async (_e, url: string) => {
+    if (!/^(https:\/\/(web\.whatsapp\.com|wa\.me|api\.whatsapp\.com)\/|whatsapp:\/\/send\?)/.test(url)) {
+      throw new Error('Endereço não permitido.')
+    }
+    try {
+      await shell.openExternal(url)
+    } catch {
+      throw new Error(url.startsWith('whatsapp:') ? 'O aplicativo do WhatsApp não está instalado. Troque para WhatsApp Web em Configurações.' : 'Não foi possível abrir o navegador.')
+    }
   })
 
   ipcMain.handle('shell:abrirPasta', (_e, pasta: string) => shell.openPath(pasta))

@@ -3,6 +3,7 @@ import type { Configuracoes as Cfg, HorarioDia } from '@shared/types'
 import { api } from '../lib/api'
 import { DIAS_SEMANA, mascararCPF } from '../lib/formato'
 import { ProcedimentosConfig } from '../components/ProcedimentosConfig'
+import { MODELOS_PADRAO, ROTULOS_MENSAGEM, VARIAVEIS, type TipoMensagem } from '@shared/mensagens'
 
 export function Configuracoes() {
   const [c, setC] = useState<Cfg | null>(null)
@@ -96,6 +97,44 @@ export function Configuracoes() {
             <input value={c.email} onChange={(e) => campo('email', e.target.value)} />
           </label>
         </div>
+      </div>
+
+      <div className="cartao">
+        <h3>WhatsApp</h3>
+        <div className="grade g3" style={{ marginTop: 12 }}>
+          <label className="campo">
+            Abrir as conversas no
+            <select value={c.whatsapp_modo} onChange={(e) => campo('whatsapp_modo', e.target.value as Cfg['whatsapp_modo'])}>
+              <option value="web">WhatsApp Web (navegador)</option>
+              <option value="app">Aplicativo do WhatsApp para Windows</option>
+            </select>
+          </label>
+          <label className="campo">
+            Lembrar retorno após
+            <select value={c.retorno_meses} onChange={(e) => campo('retorno_meses', Number(e.target.value))}>
+              {[3, 4, 6, 9, 12].map((m) => (
+                <option key={m} value={m}>
+                  {m} meses
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {(Object.keys(ROTULOS_MENSAGEM) as TipoMensagem[]).map((t) => (
+          <label className="campo" key={t} style={{ marginTop: 14 }}>
+            <span className="linha entre">
+              <span>
+                {ROTULOS_MENSAGEM[t]} <span className="pequeno">· use {VARIAVEIS[t].join(' ')}</span>
+              </span>
+              {c.mensagens[t] !== MODELOS_PADRAO[t] && (
+                <a href="#" onClick={(e) => (e.preventDefault(), campo('mensagens', { ...c.mensagens, [t]: MODELOS_PADRAO[t] }))}>
+                  voltar ao texto original
+                </a>
+              )}
+            </span>
+            <textarea value={c.mensagens[t]} onChange={(e) => campo('mensagens', { ...c.mensagens, [t]: e.target.value })} />
+          </label>
+        ))}
       </div>
 
       <div className="cartao">

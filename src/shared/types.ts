@@ -99,6 +99,10 @@ export interface Configuracoes {
   horarios: HorarioDia[] // índice 0 = domingo
   backup_pasta_extra: string
   backup_ultimo: string
+  // WhatsApp
+  whatsapp_modo: 'web' | 'app'
+  retorno_meses: number
+  mensagens: Record<'confirmacao' | 'aniversario' | 'retorno' | 'cobranca', string>
 }
 
 export interface BackupInfo {
@@ -303,3 +307,26 @@ export interface AtestadoDados {
 export type Documento =
   | { id: number; paciente_id: number; tipo: 'receita'; dados: ReceitaDados; criado_em: string }
   | { id: number; paciente_id: number; tipo: 'atestado'; dados: AtestadoDados; criado_em: string }
+
+// ---------- Fase 4: WhatsApp ----------
+
+export interface ItemMensagem {
+  tipo: 'confirmacao' | 'aniversario' | 'retorno' | 'cobranca'
+  referencia: string // evita mandar a mesma mensagem duas vezes
+  paciente_id: number
+  paciente_nome: string
+  telefone: string | null // WhatsApp, ou telefone se não houver
+  optin: number
+  enviada_em: string | null
+  dados: Record<string, string> // valores das variáveis do modelo
+  agendamento_id?: number
+  status?: StatusAgendamento
+}
+
+export interface CentralMensagens {
+  data_confirmacao: string
+  confirmacoes: ItemMensagem[]
+  aniversarios: ItemMensagem[]
+  retornos: ItemMensagem[]
+  cobrancas: ItemMensagem[]
+}

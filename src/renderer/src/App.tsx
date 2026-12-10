@@ -7,6 +7,7 @@ import { Pacientes } from './pages/Pacientes'
 import { PacienteDetalhe } from './pages/PacienteDetalhe'
 import { Backup } from './pages/Backup'
 import { Financeiro } from './pages/Financeiro'
+import { Mensagens } from './pages/Mensagens'
 import { Configuracoes } from './pages/Configuracoes'
 
 export type Tela =
@@ -14,6 +15,7 @@ export type Tela =
   | { nome: 'pacientes' }
   | { nome: 'paciente'; id: number }
   | { nome: 'financeiro' }
+  | { nome: 'mensagens' }
   | { nome: 'backup' }
   | { nome: 'configuracoes' }
 
@@ -69,6 +71,7 @@ export default function App() {
         </div>
         {item('agenda', 'Agenda', '📅')}
         {item('pacientes', 'Pacientes', '👤')}
+        {item('mensagens', 'Mensagens', '💬')}
         {item('financeiro', 'Financeiro', '💰')}
         {item('backup', 'Backup', '💾')}
         {item('configuracoes', 'Configurações', '⚙️')}
@@ -85,6 +88,7 @@ export default function App() {
         {tela.nome === 'paciente' && (
           <PacienteDetalhe id={tela.id} voltar={() => setTela({ nome: 'pacientes' })} />
         )}
+        {tela.nome === 'mensagens' && <Mensagens abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}
         {tela.nome === 'financeiro' && <Financeiro abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}
         {tela.nome === 'backup' && <Backup aoRestaurar={setEstado} />}
         {tela.nome === 'configuracoes' && <Configuracoes />}
