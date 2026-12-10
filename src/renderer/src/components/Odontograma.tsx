@@ -27,7 +27,7 @@ const PROBLEMAS = new Set([
   'incluso'
 ])
 const VERMELHO = '#c2413a'
-const AZUL = '#1d4d9f'
+const AZUL = '#0F4C81'
 
 function cor(i: OdontogramaItem): string {
   if (i.procedimento_id) return i.situacao === 'planejado' ? VERMELHO : AZUL

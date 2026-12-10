@@ -1,4 +1,6 @@
 import type {
+  Perfil,
+  UsuarioPublico,
   EstadoAgendaOnline,
   SolicitacaoOnline,
   LinhaRepasse,
@@ -39,8 +41,17 @@ import type {
 
 interface ApiBruta {
   estado(): Promise<EstadoApp>
-  criar(senha: string): Promise<EstadoApp>
-  abrir(senha: string): Promise<EstadoApp>
+  criar(d: NovoUsuario): Promise<EstadoApp>
+  migrar(d: NovoUsuario): Promise<EstadoApp>
+  abrir(usuario: string, senha: string): Promise<EstadoApp>
+  usuariosEntrada(): Promise<UsuarioPublico[]>
+  sessao(): Promise<UsuarioPublico | null>
+  usuarios: {
+    listar(): Promise<UsuarioPublico[]>
+    criar(d: NovoUsuario): Promise<UsuarioPublico>
+    alterar(id: number, d: { nome?: string; perfil?: Perfil; ativo?: boolean }): Promise<void>
+    definirSenha(id: number, senha: string): Promise<void>
+  }
   bloquear(): Promise<EstadoApp>
   trocarSenha(atual: string, nova: string): Promise<void>
   repo(metodo: string, ...args: unknown[]): Promise<unknown>
@@ -72,6 +83,13 @@ interface ApiBruta {
   aoAviso(canal: 'agenda-online:novas' | 'navegar', fn: (dado: unknown) => void): () => void
 }
 
+export interface NovoUsuario {
+  nome: string
+  usuario: string
+  senha: string
+  perfil: Perfil
+}
+
 export type TipoPdf = 'orcamento' | 'recibo' | 'documento'
 
 declare global {
@@ -98,8 +116,17 @@ const r = <T>(metodo: string, ...args: unknown[]): Promise<T> => chamar<T>(windo
 
 export const api = {
   estado: () => chamar<EstadoApp>(window.api.estado()),
-  criar: (senha: string) => chamar<EstadoApp>(window.api.criar(senha)),
-  abrir: (senha: string) => chamar<EstadoApp>(window.api.abrir(senha)),
+  criar: (d: NovoUsuario) => chamar<EstadoApp>(window.api.criar(d)),
+  migrar: (d: NovoUsuario) => chamar<EstadoApp>(window.api.migrar(d)),
+  abrir: (usuario: string, senha: string) => chamar<EstadoApp>(window.api.abrir(usuario, senha)),
+  usuariosEntrada: () => chamar<UsuarioPublico[]>(window.api.usuariosEntrada()),
+  sessao: () => chamar<UsuarioPublico | null>(window.api.sessao()),
+  usuarios: {
+    listar: () => chamar<UsuarioPublico[]>(window.api.usuarios.listar()),
+    criar: (d: NovoUsuario) => chamar<UsuarioPublico>(window.api.usuarios.criar(d)),
+    alterar: (id: number, d: { nome?: string; perfil?: Perfil; ativo?: boolean }) => chamar<void>(window.api.usuarios.alterar(id, d)),
+    definirSenha: (id: number, senha: string) => chamar<void>(window.api.usuarios.definirSenha(id, senha))
+  },
   bloquear: () => chamar<EstadoApp>(window.api.bloquear()),
   trocarSenha: (atual: string, nova: string) => chamar<void>(window.api.trocarSenha(atual, nova)),
 

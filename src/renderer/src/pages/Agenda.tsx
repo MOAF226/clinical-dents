@@ -94,7 +94,7 @@ export function Agenda(props: { abrirPaciente: (id: number) => void }) {
   const colunas = `64px repeat(${dias.length}, 1fr)`
   const titularId = profissionais.find((p) => p.acordo === 'titular')?.id
   const profDe = (ag: Agendamento) => profissionais.find((p) => p.id === (ag.profissional_id ?? titularId))
-  const corDe = (ag: Agendamento): string => profDe(ag)?.cor ?? '#1d4d9f'
+  const corDe = (ag: Agendamento): string => profDe(ag)?.cor ?? '#0F4C81'
   const nomeDe = (ag: Agendamento): string => (profDe(ag)?.nome ?? '').split(' ').slice(0, 2).join(' ')
   const visiveis = itens.filter(
     (i) =>

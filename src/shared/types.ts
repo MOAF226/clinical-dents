@@ -167,7 +167,26 @@ export interface EstadoBackup {
   arquivos: BackupInfo[]
 }
 
-export type EstadoApp = 'novo' | 'bloqueado' | 'aberto'
+// novo: sem banco · legado: banco de antes dos perfis (uma senha só) · bloqueado: pede login · aberto
+export type EstadoApp = 'novo' | 'legado' | 'bloqueado' | 'aberto'
+
+// ---------- Perfis de acesso ----------
+
+export type Perfil = 'admin' | 'secretaria' | 'desenvolvedor'
+
+export const ROTULO_PERFIL: Record<Perfil, string> = {
+  admin: 'Administrador',
+  secretaria: 'Secretária',
+  desenvolvedor: 'Desenvolvedor'
+}
+
+export interface UsuarioPublico {
+  id: number
+  nome: string
+  usuario: string // login
+  perfil: Perfil
+  ativo: boolean
+}
 
 // ---------- Fase 2: prontuário ----------
 

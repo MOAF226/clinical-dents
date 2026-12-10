@@ -9,6 +9,8 @@ import type {
 } from '@shared/types'
 import { brl, calcularTotal, valorPorExtenso } from '@shared/financeiro'
 import { rotuloFaces } from '@shared/odonto'
+import { LOGO_SIMBOLO } from '@shared/marca'
+import { CSS_INTER } from './fontes'
 
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro']
 
@@ -41,50 +43,58 @@ function idadeEm(nascimento: string | null, ref: string): string {
 }
 
 const CSS = `
-@page { size: A4; margin: 18mm 18mm 16mm; }
+${CSS_INTER}
+@page { size: A4; margin: 14mm 16mm 12mm; }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; color: #1b2a41; font-size: 11pt; line-height: 1.5; }
-.pagina { min-height: 257mm; display: flex; flex-direction: column; }
+body { margin: 0; font-family: 'Inter', 'Segoe UI', Arial, sans-serif; color: #212529; font-size: 10.5pt; line-height: 1.55; }
+.pagina { min-height: 270mm; display: flex; flex-direction: column; }
 .pagina + .pagina { page-break-before: always; }
-.topo { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2.5px solid #1d4d9f; padding-bottom: 10px; }
-.marca { font-size: 22pt; font-weight: 800; color: #1d4d9f; letter-spacing: -0.5px; line-height: 1; }
-.marca small { display: block; white-space: nowrap; font-size: 10pt; font-weight: 500; color: #1b2a41; letter-spacing: 0; margin-top: 6px; }
-.contato { max-width: 48%; text-align: right; font-size: 8.5pt; color: #5b6b80; line-height: 1.45; }
-h1 { font-size: 15pt; text-align: center; letter-spacing: 3px; text-transform: uppercase; color: #1d4d9f; margin: 26px 0 18px; font-weight: 700; }
-.via { text-align: right; font-size: 8.5pt; color: #5b6b80; margin-top: 8px; }
-.dados { background: #f2f5fa; border-radius: 6px; padding: 10px 14px; font-size: 10pt; }
-.dados b { font-weight: 600; }
+.topo { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #E9ECEF; padding-bottom: 14px; }
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo img { height: 40px; }
+.logo span { font-size: 17pt; font-weight: 600; color: #0F4C81; letter-spacing: -0.3px; }
+.contato { text-align: right; font-size: 7.5pt; color: #6C757D; text-transform: uppercase; letter-spacing: 1.4px; line-height: 1.7; padding-top: 4px; }
+.contato b { color: #0F4C81; font-weight: 600; }
+h1 { font-size: 13pt; letter-spacing: 3px; text-transform: uppercase; color: #0F4C81; margin: 26px 0 16px; font-weight: 600; }
+.via { text-align: right; font-size: 7.5pt; color: #6C757D; text-transform: uppercase; letter-spacing: 1.2px; margin-top: 6px; }
+.dados { background: #E3F2FD; border-radius: 10px; padding: 12px 16px; font-size: 9.5pt; color: #212529; }
+.dados b { font-weight: 600; color: #0F4C81; }
 .corpo { flex: 1; }
-table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 10pt; }
-th { text-align: left; font-weight: 600; color: #5b6b80; border-bottom: 1.5px solid #1d4d9f; padding: 6px 8px; font-size: 9pt; text-transform: uppercase; letter-spacing: 0.5px; }
-td { padding: 7px 8px; border-bottom: 1px solid #e1e6ee; vertical-align: top; }
+table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 9.5pt; }
+th { text-align: left; font-weight: 600; color: #6C757D; border-bottom: 1px solid #0F4C81; padding: 6px 8px; font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1.2px; }
+td { padding: 7px 8px; border-bottom: 1px solid #E9ECEF; vertical-align: top; }
 td.valor, th.valor { text-align: right; white-space: nowrap; }
-tr.nao td { color: #98a2b0; text-decoration: line-through; }
-.totais { margin-left: auto; width: 46%; margin-top: 10px; font-size: 10.5pt; }
+tr.nao td { color: #ADB5BD; text-decoration: line-through; }
+.totais { margin-left: auto; width: 46%; margin-top: 10px; font-size: 10pt; }
 .totais div { display: flex; justify-content: space-between; padding: 3px 8px; }
-.totais .total { border-top: 1.5px solid #1d4d9f; font-weight: 700; font-size: 12.5pt; color: #1d4d9f; margin-top: 4px; padding-top: 6px; }
-.bloco { margin-top: 18px; font-size: 10pt; }
-.bloco b { display: block; font-size: 9pt; text-transform: uppercase; letter-spacing: 0.5px; color: #5b6b80; margin-bottom: 2px; }
-.uso { margin: 20px 0 6px; font-weight: 700; font-size: 10.5pt; text-decoration: underline; }
+.totais .total { border-top: 1px solid #0F4C81; font-weight: 600; font-size: 12pt; color: #0F4C81; margin-top: 4px; padding-top: 6px; }
+.bloco { margin-top: 18px; font-size: 9.5pt; }
+.bloco b { display: block; font-size: 7.5pt; text-transform: uppercase; letter-spacing: 1.2px; color: #6C757D; font-weight: 600; margin-bottom: 2px; }
+.uso { margin: 22px 0 8px; font-weight: 600; font-size: 8pt; text-transform: uppercase; letter-spacing: 1.5px; color: #0F4C81; }
 .med { margin: 0 0 16px 0; }
 .med .nome { display: flex; gap: 8px; font-weight: 600; }
-.med .nome .pontos { flex: 1; border-bottom: 1px dotted #98a2b0; margin-bottom: 5px; }
-.med .pos { margin-left: 22px; }
-.texto { font-size: 12pt; line-height: 1.9; text-align: justify; margin-top: 30px; }
-.local { margin-top: 36px; text-align: right; }
-.assinatura { margin: 60px auto 0; width: 70%; border-top: 1px solid #1b2a41; text-align: center; padding-top: 6px; font-size: 10pt; }
-.assinatura small { display: block; color: #5b6b80; font-size: 9pt; }
+.med .nome .pontos { flex: 1; border-bottom: 1px dotted #ADB5BD; margin-bottom: 5px; }
+.med .pos { margin-left: 20px; color: #343A40; }
+.texto { font-size: 11.5pt; line-height: 1.9; text-align: justify; margin-top: 26px; }
+.local { margin-top: 34px; text-align: right; color: #343A40; }
+.assinatura { margin: 56px auto 0; width: 66%; border-top: 1px solid #212529; text-align: center; padding-top: 6px; font-size: 10pt; font-weight: 500; }
+.assinatura small { display: block; color: #6C757D; font-size: 8pt; font-weight: 400; letter-spacing: 0.3px; }
 .assinaturas { display: flex; gap: 40px; }
 .assinaturas .assinatura { width: auto; flex: 1; }
-.rodape { margin-top: 24px; font-size: 8pt; color: #98a2b0; text-align: center; border-top: 1px solid #e1e6ee; padding-top: 6px; }
+.rodape { margin-top: 22px; padding-top: 10px; border-top: 1px solid #E9ECEF; display: flex; justify-content: space-between; gap: 20px; font-size: 7.5pt; color: #6C757D; line-height: 1.6; }
+.rodape .marca-rodape { color: #0F4C81; font-weight: 600; white-space: nowrap; }
 `
 
-function topo(cfg: Configuracoes): string {
-  const contato = [cfg.endereco, [cfg.telefone, cfg.email].filter(Boolean).join(' · ')].filter(Boolean)
+function topo(cfg: Configuracoes, prof: { nome: string; cro: string } = { nome: cfg.dentista_nome, cro: cfg.cro }): string {
   return `<div class="topo">
-    <div class="marca">${esc(cfg.consultorio_nome)}<small>${esc(cfg.dentista_nome)}${cfg.cro ? ` · ${esc(cfg.cro)}` : ''}</small></div>
-    <div class="contato">${contato.map(esc).join('<br>')}</div>
+    <div class="logo"><img src="${LOGO_SIMBOLO}" alt=""><span>${esc(cfg.consultorio_nome)}</span></div>
+    <div class="contato"><b>${esc(prof.nome)}</b>${prof.cro ? `<br>${esc(prof.cro)}` : ''}<br>Cirurgião-dentista</div>
   </div>`
+}
+
+function rodape(cfg: Configuracoes): string {
+  const linha2 = [cfg.telefone, cfg.email].filter(Boolean).map(esc).join(' • ')
+  return `<div class="rodape"><div>${esc(cfg.endereco)}${linha2 ? `<br>${linha2}` : ''}</div><div class="marca-rodape">${esc(cfg.consultorio_nome)}</div></div>`
 }
 
 function assinatura(cfg: Configuracoes): string {
@@ -95,9 +105,9 @@ function local(cfg: Configuracoes, data: string): string {
   return `<div class="local">${esc(cfg.cidade || '')}${cfg.cidade ? ', ' : ''}${dataPorExtenso(data)}.</div>`
 }
 
-function documento(titulo: string, paginas: string[]): string {
+function documento(cfg: Configuracoes, titulo: string, paginas: string[]): string {
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>${CSS}</style></head>
-  <body>${paginas.map((p) => `<div class="pagina">${p}</div>`).join('')}</body></html>`
+  <body>${paginas.map((p) => `<div class="pagina">${p}${rodape(cfg)}</div>`).join('')}</body></html>`
 }
 
 // ---------- Orçamento ----------
@@ -128,8 +138,8 @@ export function htmlOrcamento(cfg: Configuracoes, p: Paciente, o: Orcamento): st
       <div class="bloco" style="color:#5b6b80;font-size:9pt">O plano pode ser ajustado se, durante o tratamento, surgirem achados clínicos que não eram visíveis na avaliação.</div>
     </div>
     <div class="assinaturas">${assinatura(cfg)}<div class="assinatura">${esc(p.responsavel_nome || p.nome)}<small>${p.responsavel_nome ? 'Responsável' : 'Paciente'}</small></div></div>
-    <div class="rodape">${esc(cfg.consultorio_nome)} · documento gerado em ${dataBR(new Date().toISOString())}</div>`
-  return documento(`Orçamento ${o.id} - ${p.nome}`, [corpo])
+`
+  return documento(cfg, `Orçamento ${o.id} - ${p.nome}`, [corpo])
 }
 
 // ---------- Recibo ----------
@@ -151,7 +161,7 @@ export function htmlRecibo(cfg: Configuracoes, p: Paciente | null, r: Recebiment
   const forma = r.forma ? (FORMAS_RECIBO[r.forma] ?? `por ${r.forma.toLowerCase()}`) + ' ' : ''
   const via = (n: string): string => `${topo(cfg)}
     <h1>Recibo</h1>
-    <div style="text-align:right;font-size:16pt;font-weight:700;color:#1d4d9f">${brl(r.valor)}</div>
+    <div style="text-align:right;font-size:16pt;font-weight:600;color:#0F4C81">${brl(r.valor)}</div>
     <div class="texto">Recebi de <b>${esc(pagador.nome)}</b>${pagador.cpf ? `, CPF ${esc(pagador.cpf)},` : ''} a importância de
       <b>${brl(r.valor)}</b> (${esc(valorPorExtenso(r.valor))}), referente a ${r.natureza === 'aluguel' ? 'cessão de uso de consultório odontológico' : `tratamento odontológico${beneficiario}`}
       (${esc(r.descricao)}${r.parcela ? `, parcela ${esc(r.parcela)}` : ''}), pago ${esc(forma)}em ${dataBR(r.pago_em)}.</div>
@@ -160,7 +170,7 @@ export function htmlRecibo(cfg: Configuracoes, p: Paciente | null, r: Recebiment
     <div class="corpo"></div>
     <div class="assinatura">${esc(cfg.dentista_nome)}<small>Cirurgião-dentista${cfg.cro ? ` · ${esc(cfg.cro)}` : ''}${cfg.dentista_cpf ? ` · CPF ${esc(cfg.dentista_cpf)}` : ''}</small></div>
     <div class="via">${n}</div>`
-  return documento(`Recibo ${r.id}`, [via('Via do paciente'), via('Via do consultório')])
+  return documento(cfg, `Recibo ${r.id}`, [via('Via do paciente'), via('Via do consultório')])
 }
 
 // ---------- Receita ----------
@@ -187,7 +197,7 @@ export function htmlReceita(cfg: Configuracoes, p: Paciente, d: ReceitaDados): s
     ${local(cfg, d.data)}
     ${assinatura(cfg)}
     ${via ? `<div class="via">${via}</div>` : ''}`
-  return documento(`Receita - ${p.nome}`, d.duas_vias ? [pagina('1ª via: retenção da farmácia'), pagina('2ª via: paciente')] : [pagina('')])
+  return documento(cfg, `Receita - ${p.nome}`, d.duas_vias ? [pagina('1ª via: retenção da farmácia'), pagina('2ª via: paciente')] : [pagina('')])
 }
 
 // ---------- Atestado ----------
@@ -200,5 +210,5 @@ export function htmlAtestado(cfg: Configuracoes, p: Paciente, d: AtestadoDados):
     ${local(cfg, d.data)}
     <div class="corpo"></div>
     ${assinatura(cfg)}`
-  return documento(`Atestado - ${p.nome}`, [corpo])
+  return documento(cfg, `Atestado - ${p.nome}`, [corpo])
 }

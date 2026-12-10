@@ -10,10 +10,12 @@ import { Evolucoes } from '../components/Evolucoes'
 import { Anexos } from '../components/Anexos'
 import { Orcamentos } from '../components/Orcamentos'
 import { Documentos } from '../components/Documentos'
+import { useGestor } from '../lib/sessao'
 
 type Aba = 'dados' | 'anamnese' | 'odontograma' | 'evolucao' | 'orcamentos' | 'documentos' | 'anexos' | 'consultas'
 
 export function PacienteDetalhe(props: { id: number; voltar: () => void }) {
+  const gestor = useGestor()
   const [p, setP] = useState<Paciente | null>(null)
   const [anamnese, setAnamnese] = useState<Anamnese | null>(null)
   const [consultas, setConsultas] = useState<Agendamento[]>([])
@@ -91,21 +93,29 @@ export function PacienteDetalhe(props: { id: number; voltar: () => void }) {
         <button className={aba === 'anamnese' ? 'ativo' : ''} onClick={() => setAba('anamnese')}>
           Anamnese {!anamnese && <span className="selo alerta">pendente</span>}
         </button>
-        <button className={aba === 'odontograma' ? 'ativo' : ''} onClick={() => setAba('odontograma')}>
-          Odontograma
-        </button>
-        <button className={aba === 'evolucao' ? 'ativo' : ''} onClick={() => setAba('evolucao')}>
-          Evolução
-        </button>
+        {gestor && (
+          <>
+            <button className={aba === 'odontograma' ? 'ativo' : ''} onClick={() => setAba('odontograma')}>
+              Odontograma
+            </button>
+            <button className={aba === 'evolucao' ? 'ativo' : ''} onClick={() => setAba('evolucao')}>
+              Evolução
+            </button>
+          </>
+        )}
         <button className={aba === 'orcamentos' ? 'ativo' : ''} onClick={() => setAba('orcamentos')}>
           Orçamentos e pagamentos
         </button>
-        <button className={aba === 'documentos' ? 'ativo' : ''} onClick={() => setAba('documentos')}>
-          Receitas e atestados
-        </button>
-        <button className={aba === 'anexos' ? 'ativo' : ''} onClick={() => setAba('anexos')}>
-          Anexos
-        </button>
+        {gestor && (
+          <>
+            <button className={aba === 'documentos' ? 'ativo' : ''} onClick={() => setAba('documentos')}>
+              Receitas e atestados
+            </button>
+            <button className={aba === 'anexos' ? 'ativo' : ''} onClick={() => setAba('anexos')}>
+              Anexos
+            </button>
+          </>
+        )}
         <button className={aba === 'consultas' ? 'ativo' : ''} onClick={() => setAba('consultas')}>
           Consultas ({consultas.length})
         </button>

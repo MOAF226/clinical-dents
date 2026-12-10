@@ -45,7 +45,7 @@ import { calcularTotal, centavos, dividirParcelas, somarMeses } from '@shared/fi
 const CONFIG_PADRAO: Configuracoes = {
   consultorio_nome: 'Clinical Dents',
   dentista_nome: 'Dr. Marcelo Peres de Amorim Ferreira',
-  cro: '',
+  cro: 'CRO-SP 42944',
   endereco: 'Av. Itacira, 2962, conjunto 804 - Planalto Paulista, São Paulo - SP, 04061-003',
   telefone: '',
   email: 'clinicaldents@gmail.com',
@@ -92,6 +92,17 @@ export class Repo {
   constructor(private db: DB) {
     this.semearProcedimentos()
     this.semearTitular()
+    this.preencherCro()
+  }
+
+  /** CRO do Dr. Marcelo (informado em 10/12/2026), só onde ainda está em branco. */
+  private preencherCro(): void {
+    const CRO = CONFIG_PADRAO.cro
+    const c = this.db.prepare(`SELECT valor FROM configuracoes WHERE chave = 'cro'`).get() as { valor: string } | undefined
+    if (c && !JSON.parse(c.valor)) this.salvarConfiguracoes({ cro: CRO })
+    this.db.prepare(`UPDATE profissionais SET cro = ? WHERE acordo = 'titular' AND (cro IS NULL OR cro = '')`).run(CRO)
+    // Azul antigo do titular passa para o azul da marca.
+    this.db.prepare(`UPDATE profissionais SET cor = '#0F4C81' WHERE acordo = 'titular' AND lower(cor) = '#1d4d9f'`).run()
   }
 
   /** O dentista dono do consultório vira o primeiro profissional da equipe. */
@@ -100,7 +111,7 @@ export class Repo {
     if (n > 0) return
     const cfg = this.configuracoes()
     this.db
-      .prepare(`INSERT INTO profissionais (nome, cro, cpf, acordo, cor) VALUES (?, ?, ?, 'titular', '#1d4d9f')`)
+      .prepare(`INSERT INTO profissionais (nome, cro, cpf, acordo, cor) VALUES (?, ?, ?, 'titular', '#0F4C81')`)
       .run(cfg.dentista_nome, cfg.cro || null, cfg.dentista_cpf || null)
   }
 
@@ -115,10 +126,13 @@ export class Repo {
     })()
   }
 
+  /** Login de quem está usando o sistema; vai junto em cada registro da auditoria. */
+  usuarioAtual: string | null = null
+
   private auditar(acao: string, tabela: string, id: number | null, detalhe?: unknown): void {
     this.db
-      .prepare('INSERT INTO auditoria (acao, tabela, registro_id, detalhe) VALUES (?, ?, ?, ?)')
-      .run(acao, tabela, id, detalhe === undefined ? null : JSON.stringify(detalhe))
+      .prepare('INSERT INTO auditoria (acao, tabela, registro_id, detalhe, usuario) VALUES (?, ?, ?, ?, ?)')
+      .run(acao, tabela, id, detalhe === undefined ? null : JSON.stringify(detalhe), this.usuarioAtual)
   }
 
   // ---------- Configurações ----------
@@ -955,7 +969,7 @@ export class Repo {
       normalizar(d.especialidade),
       normalizar(d.cpf),
       normalizar(d.telefone),
-      d.cor || '#1d4d9f',
+      d.cor || '#0F4C81',
       d.acordo,
       Number(d.percentual) || 0,
       centavos(Number(d.valor) || 0),

@@ -27,7 +27,7 @@ export const ACORDOS: Record<Acordo, { rotulo: string; explica: string }> = {
   }
 }
 
-const CORES = ['#1d4d9f', '#0f8b8d', '#7b4bb7', '#c2413a', '#d98a1e', '#2f855a', '#b83280', '#4a5568']
+const CORES = ['#0F4C81', '#0f8b8d', '#7b4bb7', '#c2413a', '#d98a1e', '#2f855a', '#b83280', '#4a5568']
 
 export function rotuloAcordo(p: Profissional): string {
   if (p.acordo === 'titular') return 'Titular'

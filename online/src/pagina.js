@@ -1,4 +1,6 @@
 // Página pública de agendamento (HTML + CSS + JS num arquivo só, sem dependências).
+import { LOGO_AZUL, LOGO_BRANCO } from './marca.js'
+
 export function paginaHtml() {
   return `<!DOCTYPE html>
 <html lang="pt-BR">
@@ -6,19 +8,21 @@ export function paginaHtml() {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<link rel="icon" href="${LOGO_AZUL}">
 <title>Agende sua avaliação · Clinical Dents</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root { --azul: #1d4d9f; --azul-escuro: #153a78; --azul-claro: #e8eef8; --texto: #1b2a41; --texto-2: #5b6b80; --borda: #e1e6ee; --fundo: #f5f7fa; --vermelho: #c2413a; --verde: #1f8a5b; }
+:root { --azul: #0F4C81; --azul-escuro: #0B3A63; --azul-claro: #E3F2FD; --texto: #212529; --texto-2: #6C757D; --borda: #E9ECEF; --fundo: #F5F7FA; --vermelho: #c2413a; --verde: #1f8a5b; }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Poppins, system-ui, sans-serif; color: var(--texto); background: var(--fundo); font-size: 15px; }
+body { margin: 0; font-family: Inter, system-ui, sans-serif; color: var(--texto); background: var(--fundo); font-size: 15px; }
 header { background: linear-gradient(160deg, var(--azul), var(--azul-escuro)); color: #fff; padding: 28px 20px 70px; text-align: center; }
-header h1 { font-family: Manrope, sans-serif; font-weight: 800; font-size: 26px; margin: 0; letter-spacing: -0.4px; }
+header h1 { font-family: Inter, sans-serif; font-weight: 600; font-size: 26px; margin: 0; letter-spacing: -0.4px; display: inline-flex; align-items: center; gap: 12px; }
+header h1 img { height: 44px; }
 header p { margin: 6px 0 0; opacity: 0.85; font-size: 14px; }
 main { max-width: 640px; margin: -48px auto 40px; padding: 0 14px; }
 .cartao { background: #fff; border-radius: 14px; box-shadow: 0 2px 10px rgba(16,37,77,.08); padding: 20px; margin-bottom: 14px; }
-h2 { font-family: Manrope, sans-serif; font-size: 17px; margin: 0 0 12px; color: var(--azul); }
+h2 { font-family: Inter, sans-serif; font-size: 17px; margin: 0 0 12px; color: var(--azul); }
 h2 span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--azul); color: #fff; font-size: 13px; margin-right: 8px; }
 .opcoes { display: grid; gap: 8px; }
 .opcao { all: unset; cursor: pointer; display: flex; gap: 12px; align-items: center; border: 1.5px solid var(--borda); border-radius: 10px; padding: 12px 14px; }
@@ -28,7 +32,7 @@ h2 span { display: inline-grid; place-items: center; width: 24px; height: 24px; 
 .bolinha { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; }
 .dia { all: unset; cursor: pointer; flex: none; width: 64px; text-align: center; border: 1.5px solid var(--borda); border-radius: 10px; padding: 8px 0; font-size: 12px; color: var(--texto-2); }
-.dia b { display: block; font-family: Manrope, sans-serif; font-size: 20px; color: var(--texto); }
+.dia b { display: block; font-family: Inter, sans-serif; font-size: 20px; color: var(--texto); }
 .dia.sel { border-color: var(--azul); background: var(--azul); color: #fff; }
 .dia.sel b { color: #fff; }
 .horas { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 8px; margin-top: 14px; }
@@ -53,7 +57,7 @@ footer { text-align: center; color: var(--texto-2); font-size: 12px; padding: 0 
 </head>
 <body>
 <header>
-  <h1 id="nome-clinica">Clinical Dents</h1>
+  <h1><img src="${LOGO_BRANCO}" alt=""><span id="nome-clinica">Clinical Dents</span></h1>
   <p>Agende sua avaliação odontológica</p>
 </header>
 <main>

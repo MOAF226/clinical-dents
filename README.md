@@ -74,3 +74,11 @@ O código fica em github.com/MOAF226/clinical-dents (privado). Para instalar a v
   Só fica esperando decisão se o horário foi ocupado no consultório antes do pedido chegar.
 - Importante: não abrir o Clinical Dents nem rodar o instalador de dentro do Claude Desktop. O Windows desvia os dados
   para a pasta do pacote do Claude (%LOCALAPPDATA%\Packages\Claude_*\LocalCache\Roaming). Use o atalho "Atualizar Clinical Dents".
+
+## 0.7.0
+
+- Documentos (receita, atestado, recibo, orçamento) no modelo "papel timbrado" do Figma: logo, Inter, azul #0F4C81, rodapé institucional. CRO-SP 42944.
+- Visual do app no padrão do Figma (Inter, #0F4C81, #E3F2FD, logo no menu). Logo também na página de agendamento.
+- Perfis: cada pessoa tem login (usuarios.json ao lado do banco guarda a chave do banco cifrada com a senha de cada um, scrypt + AES-GCM).
+  Administrador e Desenvolvedor veem tudo e gerenciam Usuários; Secretária não vê prontuário clínico, equipe, configurações, backup nem Carnê-Leão.
+  Banco antigo (uma senha só): na primeira entrada cria-se o primeiro login com a mesma senha. A auditoria registra o usuário.

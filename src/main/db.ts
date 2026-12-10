@@ -259,6 +259,10 @@ const MIGRACOES: string[] = [
   `
   ALTER TABLE solicitacoes_online ADD COLUMN visto INTEGER NOT NULL DEFAULT 0;
   CREATE INDEX idx_solicitacoes_agendamento ON solicitacoes_online(agendamento_id);
+  `,
+  // 8: quem fez cada ação (perfis de acesso)
+  `
+  ALTER TABLE auditoria ADD COLUMN usuario TEXT;
   `
 ]
 

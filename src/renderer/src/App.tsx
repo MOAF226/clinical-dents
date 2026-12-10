@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { EstadoApp } from '@shared/types'
+import type { EstadoApp, UsuarioPublico } from '@shared/types'
+import { ROTULO_PERFIL } from '@shared/types'
+import { SessaoContexto } from './lib/sessao'
+import { Usuarios } from './pages/Usuarios'
+import { MinhaSenha } from './components/MinhaSenha'
 import { api } from './lib/api'
+import { LOGO_SIMBOLO_BRANCO } from '@shared/marca'
 import { Entrada } from './pages/Entrada'
 import { Agenda } from './pages/Agenda'
 import { Pacientes } from './pages/Pacientes'
@@ -20,6 +25,7 @@ export type Tela =
   | { nome: 'equipe' }
   | { nome: 'backup' }
   | { nome: 'configuracoes' }
+  | { nome: 'usuarios' }
 
 const MINUTOS_BLOQUEIO = 15
 
@@ -27,6 +33,14 @@ export default function App() {
   const [estado, setEstado] = useState<EstadoApp | null>(null)
   const [tela, setTela] = useState<Tela>({ nome: 'agenda' })
   const [pendentes, setPendentes] = useState<{ total: number; resumo: string }>({ total: 0, resumo: '' })
+  const [sessao, setSessao] = useState<UsuarioPublico | null>(null)
+  const [trocandoSenha, setTrocandoSenha] = useState(false)
+
+  useEffect(() => {
+    if (estado !== 'aberto') return setSessao(null)
+    api.sessao().then(setSessao)
+    setTela({ nome: 'agenda' })
+  }, [estado])
 
   useEffect(() => {
     api.estado().then(setEstado)
@@ -93,6 +107,8 @@ export default function App() {
 
   if (!estado) return null
   if (estado !== 'aberto') return <Entrada estado={estado} aoEntrar={setEstado} />
+  if (!sessao) return null
+  const gestor = sessao.perfil !== 'secretaria'
 
   const item = (nome: Tela['nome'], rotulo: string, icone: string) => (
     <button
@@ -110,23 +126,35 @@ export default function App() {
   )
 
   return (
+    <SessaoContexto.Provider value={sessao}>
     <div className="app">
       <nav className="lateral">
         <div className="marca">
-          Clinical Dents
-          <small>Gestão do consultório</small>
+          <img src={LOGO_SIMBOLO_BRANCO} alt="" />
+          <div>
+            Clinical Dents
+            <small>Gestão do consultório</small>
+          </div>
         </div>
         {item('agenda', 'Agenda', '📅')}
         {item('pacientes', 'Pacientes', '👤')}
         {item('mensagens', 'Mensagens', '💬')}
         {item('financeiro', 'Financeiro', '💰')}
-        {item('equipe', 'Equipe', '🩺')}
-        {item('backup', 'Backup', '💾')}
-        {item('configuracoes', 'Configurações', '⚙️')}
+        {gestor && item('equipe', 'Equipe', '🩺')}
+        {gestor && item('backup', 'Backup', '💾')}
+        {gestor && item('usuarios', 'Usuários', '👥')}
+        {gestor && item('configuracoes', 'Configurações', '⚙️')}
         <div className="rodape">
+          <button className="item usuario-atual" onClick={() => setTrocandoSenha(true)} title="Trocar minha senha">
+            <span className="avatar">{sessao.nome.replace(/^(dr|dra)\.?\s+/i, '').charAt(0).toUpperCase()}</span>
+            <span>
+              {sessao.nome}
+              <small>{ROTULO_PERFIL[sessao.perfil]}</small>
+            </span>
+          </button>
           <button className="item" onClick={bloquear}>
             <span aria-hidden>🔒</span>
-            Bloquear
+            Sair / bloquear
           </button>
         </div>
       </nav>
@@ -143,11 +171,14 @@ export default function App() {
         )}
         {tela.nome === 'mensagens' && <Mensagens abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}
         {tela.nome === 'financeiro' && <Financeiro abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}
-        {tela.nome === 'equipe' && <Equipe />}
-        {tela.nome === 'backup' && <Backup aoRestaurar={setEstado} />}
-        {tela.nome === 'configuracoes' && <Configuracoes />}
+        {tela.nome === 'equipe' && gestor && <Equipe />}
+        {tela.nome === 'backup' && gestor && <Backup aoRestaurar={setEstado} />}
+        {tela.nome === 'configuracoes' && gestor && <Configuracoes />}
+        {tela.nome === 'usuarios' && gestor && <Usuarios />}
       </main>
+      {trocandoSenha && <MinhaSenha aoFechar={() => setTrocandoSenha(false)} />}
     </div>
+    </SessaoContexto.Provider>
   )
 }
 

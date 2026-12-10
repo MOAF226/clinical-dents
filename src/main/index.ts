@@ -9,7 +9,8 @@ import { cifrarArquivo, decifrarArquivo, espelharAnexos, limparPasta } from './a
 import { gerarPdf } from './pdf'
 import { htmlAtestado, htmlOrcamento, htmlReceita, htmlRecibo } from './documentos'
 import { contarPendentesRemotos, sincronizarAgenda, type Buscar } from './agendaOnline'
-import type { EstadoAgendaOnline, EstadoApp, EstadoBackup, Paciente } from '@shared/types'
+import type { EstadoAgendaOnline, EstadoApp, EstadoBackup, Paciente, Perfil, UsuarioPublico } from '@shared/types'
+import { BLOQUEADO_SECRETARIA, CofreUsuarios, novaChaveMestra, podeGerenciar } from './usuarios'
 
 // Datas, horas e corretor ortográfico em português, qualquer que seja o idioma do Windows.
 app.commandLine.appendSwitch('lang', 'pt-BR')
@@ -25,13 +26,23 @@ const pastaBackupLocal = join(app.getPath('documents'), 'Clinical Dents', 'Backu
 
 let db: DB | null = null
 let repo: Repo | null = null
+const cofre = new CofreUsuarios(join(pastaDados, 'usuarios.json'))
+// Quem está usando agora e a chave do banco (só na memória, some ao bloquear).
+let sessao: { usuario: UsuarioPublico; mestra: string } | null = null
 let janela: BrowserWindow | null = null
 let timerBackup: NodeJS.Timeout | null = null
 
 function estado(): EstadoApp {
   if (db) return 'aberto'
-  return bancoExiste(caminhoBanco) ? 'bloqueado' : 'novo'
+  if (!bancoExiste(caminhoBanco)) return 'novo'
+  return cofre.existe() ? 'bloqueado' : 'legado'
 }
+
+function exigirGestor(): void {
+  if (!sessao || !podeGerenciar(sessao.usuario.perfil)) throw new Error('Seu perfil não tem acesso a isso.')
+}
+// Prontuário clínico (anexos, receitas, atestados): administrador e desenvolvedor.
+const exigirGestorOuDentista = exigirGestor
 
 function exigirRepo(): Repo {
   if (!repo) throw new Error('O sistema está bloqueado. Entre com a senha.')
@@ -46,6 +57,8 @@ function pastasBackup(): string[] {
 function executarBackup(sufixo = ''): string {
   if (!db || !repo) throw new Error('O sistema está bloqueado.')
   fazerBackup(db, caminhoBanco, pastasBackup(), sufixo, pastaAnexos)
+  // Os logins (cada um com a chave do banco cifrada pela própria senha) vão junto do backup.
+  if (cofre.existe()) for (const p of pastasBackup()) copyFileSync(join(pastaDados, 'usuarios.json'), join(p, 'usuarios.json'))
   const agora = new Date().toISOString()
   repo.salvarConfiguracoes({ backup_ultimo: agora })
   return agora
@@ -133,9 +146,11 @@ function iniciarAgendaOnline(): void {
   void rodarAgenda()
 }
 
-function aoAbrir(novoDb: DB): void {
+function aoAbrir(novoDb: DB, usuario: UsuarioPublico, mestra: string): void {
   db = novoDb
   repo = new Repo(db)
+  repo.usuarioAtual = usuario.usuario
+  sessao = { usuario, mestra }
   backupSeVencido()
   if (timerBackup) clearInterval(timerBackup)
   timerBackup = setInterval(() => backupSeVencido(), 3600_000)
@@ -148,6 +163,7 @@ function fechar(): void {
   db?.close()
   db = null
   repo = null
+  sessao = null
   limparPasta(pastaTemp)
 }
 
@@ -222,20 +238,43 @@ const METODOS_REPO = new Set([
 function registrarIpc(): void {
   ipcMain.handle('app:estado', () => estado())
 
-  ipcMain.handle('app:criar', (_e, senha: string) => {
+  // Logins para a tela de entrada (só nome, usuário e perfil).
+  ipcMain.handle('app:usuarios', () => cofre.listar())
+  ipcMain.handle('app:sessao', () => sessao?.usuario ?? null)
+
+  // Primeiro acesso: cria o banco (com chave aleatória) e o primeiro login.
+  ipcMain.handle('app:criar', (_e, d: { nome: string; usuario: string; senha: string; perfil: Perfil }) => {
     if (bancoExiste(caminhoBanco)) throw new Error('O banco já existe.')
-    if (!senha || senha.length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.')
+    if (!d.senha || d.senha.length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.')
     mkdirSync(pastaDados, { recursive: true })
-    aoAbrir(abrirBanco(caminhoBanco, senha))
+    const mestra = novaChaveMestra()
+    const u = cofre.criar({ ...d, perfil: d.perfil === 'desenvolvedor' ? 'desenvolvedor' : 'admin' }, mestra)
+    aoAbrir(abrirBanco(caminhoBanco, mestra), u, mestra)
     return estado()
   })
 
-  ipcMain.handle('app:abrir', (_e, senha: string) => {
+  // Banco de antes dos perfis: a senha antiga vira a chave mestra e o primeiro login usa a mesma senha.
+  ipcMain.handle('app:migrar', (_e, d: { senha: string; nome: string; usuario: string; perfil: Perfil }) => {
+    if (cofre.existe()) throw new Error('Os perfis já foram criados.')
+    let novoDb: DB
     try {
-      aoAbrir(abrirBanco(caminhoBanco, senha))
+      novoDb = abrirBanco(caminhoBanco, d.senha)
     } catch {
       throw new Error('Senha incorreta.')
     }
+    try {
+      const u = cofre.criar({ ...d, perfil: d.perfil === 'desenvolvedor' ? 'desenvolvedor' : 'admin' }, d.senha)
+      aoAbrir(novoDb, u, d.senha)
+    } catch (e) {
+      novoDb.close()
+      throw e
+    }
+    return estado()
+  })
+
+  ipcMain.handle('app:abrir', (_e, usuario: string, senha: string) => {
+    const { usuario: u, mestra } = cofre.entrar(usuario, senha)
+    aoAbrir(abrirBanco(caminhoBanco, mestra), u, mestra)
     return estado()
   })
 
@@ -244,21 +283,38 @@ function registrarIpc(): void {
     return estado()
   })
 
+  // Cada pessoa troca a própria senha (o banco não é recriptografado).
   ipcMain.handle('app:trocarSenha', (_e, atual: string, nova: string) => {
-    if (!db) throw new Error('O sistema está bloqueado.')
-    if (!nova || nova.length < 6) throw new Error('A nova senha precisa ter pelo menos 6 caracteres.')
-    // Confere a senha atual abrindo uma segunda conexão.
+    if (!sessao) throw new Error('O sistema está bloqueado.')
     try {
-      abrirBanco(caminhoBanco, atual).close()
+      cofre.entrar(sessao.usuario.usuario, atual)
     } catch {
       throw new Error('A senha atual está incorreta.')
     }
-    trocarSenha(db, nova)
-    executarBackup('_nova-senha')
+    cofre.definirSenha(sessao.usuario.id, nova, sessao.mestra)
+  })
+
+  // ---------- Usuários (administrador e desenvolvedor) ----------
+  ipcMain.handle('usuarios:listar', () => (exigirGestor(), cofre.listar(true)))
+  ipcMain.handle('usuarios:criar', (_e, d: { nome: string; usuario: string; perfil: Perfil; senha: string }) => {
+    exigirGestor()
+    return cofre.criar(d, sessao!.mestra)
+  })
+  ipcMain.handle('usuarios:alterar', (_e, id: number, d: { nome?: string; perfil?: Perfil; ativo?: boolean }) => {
+    exigirGestor()
+    if (id === sessao!.usuario.id && (d.ativo === false || (d.perfil && d.perfil === 'secretaria'))) {
+      throw new Error('Você não pode tirar o seu próprio acesso.')
+    }
+    cofre.alterar(id, d)
+  })
+  ipcMain.handle('usuarios:definirSenha', (_e, id: number, senha: string) => {
+    exigirGestor()
+    cofre.definirSenha(id, senha, sessao!.mestra)
   })
 
   ipcMain.handle('repo', (_e, metodo: string, ...args: unknown[]) => {
     if (!METODOS_REPO.has(metodo)) throw new Error(`Operação desconhecida: ${metodo}`)
+    if (sessao?.usuario.perfil === 'secretaria' && BLOQUEADO_SECRETARIA.has(metodo)) throw new Error('Seu perfil não tem acesso a isso.')
     const r = exigirRepo() as unknown as Record<string, (...a: unknown[]) => unknown>
     return r[metodo](...args)
   })
@@ -276,6 +332,7 @@ function registrarIpc(): void {
   ipcMain.handle('backup:agora', () => executarBackup())
 
   ipcMain.handle('backup:escolherPasta', async () => {
+    exigirGestorOuDentista()
     const r = await dialog.showOpenDialog(janela!, {
       title: 'Escolha a pasta da nuvem (OneDrive ou Google Drive)',
       properties: ['openDirectory', 'createDirectory']
@@ -287,6 +344,7 @@ function registrarIpc(): void {
   })
 
   ipcMain.handle('backup:removerPastaExtra', () => {
+    exigirGestorOuDentista()
     exigirRepo().salvarConfiguracoes({ backup_pasta_extra: '' })
   })
 
@@ -301,17 +359,28 @@ function registrarIpc(): void {
   })
 
   ipcMain.handle('backup:restaurar', (_e, arquivo: string, senha: string) => {
+    exigirGestor()
     if (!existsSync(arquivo)) throw new Error('Arquivo não encontrado.')
-    // 1. Confere se o backup abre com a senha informada, numa cópia temporária.
+    const atual = sessao!
+    // 1. Descobre a chave que abre o backup (a atual, a de algum login com essa senha, ou a senha antiga).
     const teste = join(pastaDados, 'restauracao-teste.db')
     copyFileSync(arquivo, teste)
+    const candidatas = [atual.mestra, cofre.mestraPorSenha(senha), senha].filter((c): c is string => !!c)
+    let chave: string | null = null
     try {
-      abrirBanco(teste, senha).close()
-    } catch {
-      throw new Error('A senha não abre este backup.')
+      for (const c of candidatas) {
+        try {
+          abrirBanco(teste, c).close()
+          chave = c
+          break
+        } catch {
+          /* tenta a próxima */
+        }
+      }
     } finally {
       for (const s of ['', '-wal', '-shm']) rmSync(teste + s, { force: true })
     }
+    if (!chave) throw new Error('A senha não abre este backup.')
     // 2. Guarda o estado atual antes de substituir.
     if (db) executarBackup('_antes-restauracao')
     fechar()
@@ -319,11 +388,15 @@ function registrarIpc(): void {
     copyFileSync(arquivo, caminhoBanco)
     // Traz os anexos cifrados guardados junto do backup.
     espelharAnexos(join(dirname(arquivo), 'anexos'), pastaAnexos)
-    aoAbrir(abrirBanco(caminhoBanco, senha))
+    const restaurado = abrirBanco(caminhoBanco, chave)
+    // Backup de antes dos perfis (outra chave): passa a usar a chave dos logins atuais.
+    if (chave !== atual.mestra) trocarSenha(restaurado, atual.mestra)
+    aoAbrir(restaurado, atual.usuario, atual.mestra)
     return estado()
   })
 
   ipcMain.handle('anexos:adicionar', async (_e, pacienteId: number) => {
+    exigirGestorOuDentista()
     const r = exigirRepo()
     const escolha = await dialog.showOpenDialog(janela!, {
       title: 'Escolha os arquivos (radiografias, fotos, PDFs)',
@@ -352,6 +425,7 @@ function registrarIpc(): void {
   }
 
   ipcMain.handle('anexos:abrir', async (_e, id: number) => {
+    exigirGestorOuDentista()
     const { dados, nome } = lerAnexo(id)
     const destino = join(pastaTemp, String(id))
     mkdirSync(destino, { recursive: true })
@@ -362,12 +436,14 @@ function registrarIpc(): void {
   })
 
   ipcMain.handle('anexos:miniatura', (_e, id: number) => {
+    exigirGestorOuDentista()
     const { dados, tipo } = lerAnexo(id)
     if (!tipo.startsWith('image/') || dados.length > 15 * 1024 * 1024) return null
     return `data:${tipo};base64,${dados.toString('base64')}`
   })
 
   ipcMain.handle('anexos:exportar', async (_e, id: number) => {
+    exigirGestorOuDentista()
     const { dados, nome } = lerAnexo(id)
     const r = await dialog.showSaveDialog(janela!, { defaultPath: nome })
     if (r.canceled || !r.filePath) return false
@@ -378,6 +454,7 @@ function registrarIpc(): void {
   // ---------- PDFs (orçamento, recibo, receita, atestado) ----------
 
   function montarHtml(tipo: string, id: number): { html: string; nome: string } {
+    if (tipo === 'documento') exigirGestorOuDentista()
     const r = exigirRepo()
     const cfg = r.configuracoes()
     const paciente = (pid: number | null): Paciente => {
@@ -444,6 +521,7 @@ function registrarIpc(): void {
 
   // Planilha (CSV, abre no Excel) com os rendimentos do período para lançar no Carnê-Leão.
   ipcMain.handle('financeiro:exportarCarneLeao', async (_e, de: string, ate: string) => {
+    exigirGestorOuDentista()
     const r = exigirRepo()
     const linhas = r.carneLeao(de, ate)
     const despesas = r.listarDespesas(de, ate).filter((d) => d.dedutivel)

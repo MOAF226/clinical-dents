@@ -5,6 +5,7 @@ import { CATEGORIAS_DESPESA, brl } from '@shared/financeiro'
 import { api } from '../lib/api'
 import { MESES, dataBR, dataISO } from '../lib/formato'
 import { Modal } from '../components/Modal'
+import { useGestor } from '../lib/sessao'
 import { NovoRecebimentoModal, TabelaRecebimentos } from '../components/Recebimentos'
 
 type Aba = 'recebimentos' | 'atraso' | 'despesas' | 'repasses' | 'carne'
@@ -20,6 +21,7 @@ export function Financeiro(props: { abrirPaciente: (id: number) => void }) {
   const [ano, setAno] = useState(hoje.getFullYear())
   const [mes, setMes] = useState(hoje.getMonth())
   const [aba, setAba] = useState<Aba>('recebimentos')
+  const gestor = useGestor()
   const [resumo, setResumo] = useState<ResumoFinanceiro | null>(null)
   const [recebimentos, setRecebimentos] = useState<Recebimento[]>([])
   const [atraso, setAtraso] = useState<Recebimento[]>([])
@@ -38,8 +40,8 @@ export function Financeiro(props: { abrirPaciente: (id: number) => void }) {
       api.listarRecebimentos(de, ate),
       api.recebimentosEmAtraso(),
       api.listarDespesas(de, ate),
-      api.carneLeao(de, ate),
-      api.repasses(de, ate)
+      gestor ? api.carneLeao(de, ate) : Promise.resolve([]),
+      gestor ? api.repasses(de, ate) : Promise.resolve([])
     ])
     setRepasses(rp)
     setResumo(r)
@@ -142,9 +144,11 @@ export function Financeiro(props: { abrirPaciente: (id: number) => void }) {
             Repasses e sala
           </button>
         )}
-        <button className={aba === 'carne' ? 'ativo' : ''} onClick={() => setAba('carne')}>
-          Carnê-Leão
-        </button>
+        {gestor && (
+          <button className={aba === 'carne' ? 'ativo' : ''} onClick={() => setAba('carne')}>
+            Carnê-Leão
+          </button>
+        )}
       </div>
 
       {aba === 'recebimentos' && (

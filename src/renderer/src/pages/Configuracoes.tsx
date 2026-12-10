@@ -8,8 +8,6 @@ import { MODELOS_PADRAO, ROTULOS_MENSAGEM, VARIAVEIS, type TipoMensagem } from '
 export function Configuracoes() {
   const [c, setC] = useState<Cfg | null>(null)
   const [msg, setMsg] = useState('')
-  const [senhas, setSenhas] = useState({ atual: '', nova: '', repete: '' })
-  const [msgSenha, setMsgSenha] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
   const [online, setOnline] = useState<EstadoAgendaOnline | null>(null)
   const [copiado, setCopiado] = useState(false)
 
@@ -45,20 +43,6 @@ export function Configuracoes() {
     window.setTimeout(() => setCopiado(false), 2000)
   }
 
-  async function trocarSenha(): Promise<void> {
-    setMsgSenha(null)
-    if (senhas.nova !== senhas.repete) return setMsgSenha({ tipo: 'erro', texto: 'As senhas novas não conferem.' })
-    try {
-      await api.trocarSenha(senhas.atual, senhas.nova)
-      setSenhas({ atual: '', nova: '', repete: '' })
-      setMsgSenha({
-        tipo: 'ok',
-        texto: 'Senha trocada. Backups antigos continuam abrindo só com a senha antiga.'
-      })
-    } catch (e) {
-      setMsgSenha({ tipo: 'erro', texto: (e as Error).message })
-    }
-  }
 
   return (
     <>
@@ -269,32 +253,6 @@ export function Configuracoes() {
 
       <ProcedimentosConfig />
 
-      <div className="cartao">
-        <h3>Senha do sistema</h3>
-        <p className="suave pequeno">
-          A senha criptografa os dados. O sistema se bloqueia sozinho após 15 minutos sem uso.
-        </p>
-        <div className="grade g3">
-          <label className="campo">
-            Senha atual
-            <input type="password" value={senhas.atual} onChange={(e) => setSenhas({ ...senhas, atual: e.target.value })} />
-          </label>
-          <label className="campo">
-            Nova senha
-            <input type="password" value={senhas.nova} onChange={(e) => setSenhas({ ...senhas, nova: e.target.value })} />
-          </label>
-          <label className="campo">
-            Repita a nova senha
-            <input type="password" value={senhas.repete} onChange={(e) => setSenhas({ ...senhas, repete: e.target.value })} />
-          </label>
-        </div>
-        <div className="linha" style={{ marginTop: 12 }}>
-          <button className="btn" onClick={trocarSenha} disabled={!senhas.atual || !senhas.nova}>
-            Trocar senha
-          </button>
-          {msgSenha && <span className={msgSenha.tipo}>{msgSenha.texto}</span>}
-        </div>
-      </div>
     </>
   )
 }

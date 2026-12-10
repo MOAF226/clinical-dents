@@ -2,8 +2,17 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 const api = {
   estado: () => ipcRenderer.invoke('app:estado'),
-  criar: (senha: string) => ipcRenderer.invoke('app:criar', senha),
-  abrir: (senha: string) => ipcRenderer.invoke('app:abrir', senha),
+  criar: (d: unknown) => ipcRenderer.invoke('app:criar', d),
+  migrar: (d: unknown) => ipcRenderer.invoke('app:migrar', d),
+  abrir: (usuario: string, senha: string) => ipcRenderer.invoke('app:abrir', usuario, senha),
+  usuariosEntrada: () => ipcRenderer.invoke('app:usuarios'),
+  sessao: () => ipcRenderer.invoke('app:sessao'),
+  usuarios: {
+    listar: () => ipcRenderer.invoke('usuarios:listar'),
+    criar: (d: unknown) => ipcRenderer.invoke('usuarios:criar', d),
+    alterar: (id: number, d: unknown) => ipcRenderer.invoke('usuarios:alterar', id, d),
+    definirSenha: (id: number, senha: string) => ipcRenderer.invoke('usuarios:definirSenha', id, senha)
+  },
   bloquear: () => ipcRenderer.invoke('app:bloquear'),
   trocarSenha: (atual: string, nova: string) => ipcRenderer.invoke('app:trocarSenha', atual, nova),
   repo: (metodo: string, ...args: unknown[]) => ipcRenderer.invoke('repo', metodo, ...args),
