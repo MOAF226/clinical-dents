@@ -4,7 +4,9 @@ $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
 Write-Host 'Baixando a versão mais nova do GitHub...'
-git pull --ff-only
+# Este PC só recebe atualizações: qualquer mudança local no código é descartada (os dados ficam fora desta pasta).
+git fetch origin
+git reset --hard origin/main
 
 Write-Host 'Instalando dependências e gerando o instalador...'
 npm install
