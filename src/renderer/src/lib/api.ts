@@ -1,4 +1,6 @@
 import type {
+  EstadoAgendaOnline,
+  SolicitacaoOnline,
   LinhaRepasse,
   Profissional,
   ProfissionalInput,
@@ -63,6 +65,11 @@ interface ApiBruta {
   exportarCarneLeao(de: string, ate: string): Promise<boolean>
   abrirWhatsApp(url: string): Promise<void>
   abrirPasta(pasta: string): Promise<string>
+  agendaOnline: {
+    estado(): Promise<EstadoAgendaOnline>
+    sincronizar(): Promise<EstadoAgendaOnline>
+  }
+  aoAviso(canal: 'agenda-online:novas' | 'navegar', fn: (dado: unknown) => void): () => void
 }
 
 export type TipoPdf = 'orcamento' | 'recibo' | 'documento'
@@ -178,6 +185,17 @@ export const api = {
   mensagensDoPaciente: (pacienteId: number) =>
     r<{ tipo: string; texto: string; canal: string; enviado_em: string }[]>('mensagensDoPaciente', pacienteId),
   abrirWhatsApp: (url: string) => chamar<void>(window.api.abrirWhatsApp(url)),
+
+  solicitacoesOnline: (apenasNovas = false) => r<SolicitacaoOnline[]>('solicitacoesOnline', apenasNovas),
+  aceitarSolicitacao: (id: number) =>
+    r<{ solicitacao: SolicitacaoOnline; paciente_id: number; agendamento_id: number }>('aceitarSolicitacao', id),
+  recusarSolicitacao: (id: number) => r<void>('recusarSolicitacao', id),
+  dadosRespostaOnline: (id: number) => r<Record<string, string>>('dadosRespostaOnline', id),
+  agendaOnline: {
+    estado: () => chamar<EstadoAgendaOnline>(window.api.agendaOnline.estado()),
+    sincronizar: () => chamar<EstadoAgendaOnline>(window.api.agendaOnline.sincronizar())
+  },
+  aoAviso: (canal: 'agenda-online:novas' | 'navegar', fn: (dado: unknown) => void) => window.api.aoAviso(canal, fn),
 
   backup: {
     estado: () => chamar<EstadoBackup>(window.api.backup.estado()),

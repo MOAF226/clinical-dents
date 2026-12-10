@@ -9,3 +9,5 @@ dist
 *.db-shm
 *.cdbak
 .env
+online/.wrangler/
+online/node_modules/

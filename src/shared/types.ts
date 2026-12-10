@@ -105,7 +105,46 @@ export interface Configuracoes {
   // WhatsApp
   whatsapp_modo: 'web' | 'app'
   retorno_meses: number
-  mensagens: Record<'confirmacao' | 'aniversario' | 'retorno' | 'cobranca', string>
+  mensagens: Record<'confirmacao' | 'aniversario' | 'retorno' | 'cobranca' | 'online_aceito' | 'online_recusado', string>
+  agenda_online: AgendaOnlineConfig
+}
+
+// ---------- Agendamento online (link público) ----------
+
+export interface AgendaOnlineConfig {
+  ativo: boolean
+  url: string // endereço da página (ex.: https://clinical-dents-agenda.xxx.workers.dev)
+  dias: number // quantos dias à frente a página mostra
+  antecedencia_horas: number // pedido só com esta antecedência mínima
+}
+
+export interface EstadoAgendaOnline {
+  ativo: boolean
+  url: string
+  ultima_sincronizacao: string | null
+  erro: string | null
+}
+
+export type StatusSolicitacao = 'nova' | 'aceita' | 'recusada'
+
+export interface SolicitacaoOnline {
+  id: number
+  remoto_id: string
+  recebida_em: string
+  criado_em: string // quando a pessoa pediu
+  nome: string
+  telefone: string
+  profissional_id: number | null
+  profissional_nome?: string | null
+  inicio: string
+  fim: string
+  observacao: string | null
+  status: StatusSolicitacao
+  agendamento_id: number | null
+  paciente_id: number | null
+  // calculados
+  paciente_existente?: { id: number; nome: string } | null
+  conflito?: string | null
 }
 
 export interface BackupInfo {

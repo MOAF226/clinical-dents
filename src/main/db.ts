@@ -235,6 +235,25 @@ const MIGRACOES: string[] = [
   ALTER TABLE recebimentos ADD COLUMN referencia TEXT;
   ALTER TABLE despesas ADD COLUMN profissional_id INTEGER REFERENCES profissionais(id);
   ALTER TABLE despesas ADD COLUMN referencia TEXT;
+  `,
+  // 6: pedidos que chegam pelo link público de agendamento
+  `
+  CREATE TABLE solicitacoes_online (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    remoto_id TEXT NOT NULL UNIQUE,
+    recebida_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    criado_em TEXT NOT NULL,
+    nome TEXT NOT NULL,
+    telefone TEXT NOT NULL,
+    profissional_id INTEGER REFERENCES profissionais(id),
+    inicio TEXT NOT NULL,
+    fim TEXT NOT NULL,
+    observacao TEXT,
+    status TEXT NOT NULL DEFAULT 'nova',
+    agendamento_id INTEGER REFERENCES agendamentos(id),
+    paciente_id INTEGER REFERENCES pacientes(id)
+  );
+  CREATE INDEX idx_solicitacoes_status ON solicitacoes_online(status);
   `
 ]
 

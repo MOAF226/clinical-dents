@@ -27,7 +27,17 @@ const api = {
   },
   exportarCarneLeao: (de: string, ate: string) => ipcRenderer.invoke('financeiro:exportarCarneLeao', de, ate),
   abrirWhatsApp: (url: string) => ipcRenderer.invoke('shell:abrirWhatsApp', url),
-  abrirPasta: (pasta: string) => ipcRenderer.invoke('shell:abrirPasta', pasta)
+  abrirPasta: (pasta: string) => ipcRenderer.invoke('shell:abrirPasta', pasta),
+  agendaOnline: {
+    estado: () => ipcRenderer.invoke('agendaOnline:estado'),
+    sincronizar: () => ipcRenderer.invoke('agendaOnline:sincronizar')
+  },
+  /** Avisos do processo principal (pedido novo chegou, clique na notificação). */
+  aoAviso: (canal: 'agenda-online:novas' | 'navegar', fn: (dado: unknown) => void) => {
+    const h = (_e: unknown, dado: unknown): void => fn(dado)
+    ipcRenderer.on(canal, h)
+    return () => ipcRenderer.removeListener(canal, h)
+  }
 }
 
 export type ApiBruta = typeof api

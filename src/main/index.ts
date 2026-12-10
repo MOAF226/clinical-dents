@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, net, Notification, shell } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'fs'
 import { basename, dirname, join } from 'path'
 import { createHash } from 'crypto'
@@ -8,7 +8,8 @@ import { fazerBackup, listarBackups } from './backup'
 import { cifrarArquivo, decifrarArquivo, espelharAnexos, limparPasta } from './anexos'
 import { gerarPdf } from './pdf'
 import { htmlAtestado, htmlOrcamento, htmlReceita, htmlRecibo } from './documentos'
-import type { EstadoApp, EstadoBackup, Paciente } from '@shared/types'
+import { contarPendentesRemotos, sincronizarAgenda, type Buscar } from './agendaOnline'
+import type { EstadoAgendaOnline, EstadoApp, EstadoBackup, Paciente } from '@shared/types'
 
 // Datas, horas e corretor ortográfico em português, qualquer que seja o idioma do Windows.
 app.commandLine.appendSwitch('lang', 'pt-BR')
@@ -64,12 +65,80 @@ function backupSeVencido(horas = 24): void {
   }
 }
 
+// ---------- Agendamento online ----------
+
+const MINUTOS_SINCRONIA = 2
+let timerAgenda: NodeJS.Timeout | null = null
+let sincronizando = false
+const agendaOnline: EstadoAgendaOnline = { ativo: false, url: '', ultima_sincronizacao: null, erro: null }
+// Guardados só na memória, para avisar de pedidos novos enquanto o sistema está bloqueado.
+let tokenMemoria = ''
+let pendentesAvisados = 0
+
+const buscar: Buscar = (url, init) => net.fetch(url, init)
+
+function notificar(corpo: string): void {
+  if (!Notification.isSupported()) return
+  const n = new Notification({ title: 'Clinical Dents · agendamento online', body: corpo })
+  n.on('click', () => {
+    if (janela) {
+      if (janela.isMinimized()) janela.restore()
+      janela.focus()
+      janela.webContents.send('navegar', 'mensagens')
+    }
+  })
+  n.show()
+}
+
+async function rodarAgenda(): Promise<void> {
+  if (sincronizando) return
+  sincronizando = true
+  try {
+    if (repo) {
+      const ao = repo.configuracoes().agenda_online
+      agendaOnline.ativo = !!ao?.ativo
+      agendaOnline.url = ao?.url ?? ''
+      if (!agendaOnline.url) return
+      tokenMemoria = repo.tokenAgendaOnline()
+      const novas = await sincronizarAgenda(repo, buscar)
+      agendaOnline.ultima_sincronizacao = new Date().toISOString()
+      agendaOnline.erro = null
+      pendentesAvisados = 0
+      if (novas > 0 && repo) {
+        const lista = repo.solicitacoesOnline(true)
+        const ult = lista[lista.length - 1]
+        notificar(
+          novas === 1 && ult
+            ? `Novo pedido de avaliação: ${ult.nome.split(' ')[0]}, ${ult.inicio.slice(8, 10)}/${ult.inicio.slice(5, 7)} às ${ult.inicio.slice(11, 16)}.`
+            : `${novas} pedidos novos de avaliação.`
+        )
+        janela?.webContents.send('agenda-online:novas', novas)
+      }
+    } else if (agendaOnline.ativo && agendaOnline.url && tokenMemoria) {
+      const n = await contarPendentesRemotos(agendaOnline.url, tokenMemoria, buscar)
+      if (n > pendentesAvisados) notificar(`${n} pedido${n > 1 ? 's' : ''} de agendamento esperando. Entre no sistema para ver.`)
+      pendentesAvisados = n
+    }
+  } catch (e) {
+    agendaOnline.erro = (e as Error).message
+  } finally {
+    sincronizando = false
+  }
+}
+
+function iniciarAgendaOnline(): void {
+  if (timerAgenda) clearInterval(timerAgenda)
+  timerAgenda = setInterval(() => void rodarAgenda(), MINUTOS_SINCRONIA * 60_000)
+  void rodarAgenda()
+}
+
 function aoAbrir(novoDb: DB): void {
   db = novoDb
   repo = new Repo(db)
   backupSeVencido()
   if (timerBackup) clearInterval(timerBackup)
   timerBackup = setInterval(() => backupSeVencido(), 3600_000)
+  iniciarAgendaOnline()
 }
 
 function fechar(): void {
@@ -141,7 +210,11 @@ const METODOS_REPO = new Set([
   'lancarRepasse',
   'centralMensagens',
   'registrarMensagem',
-  'mensagensDoPaciente'
+  'mensagensDoPaciente',
+  'solicitacoesOnline',
+  'aceitarSolicitacao',
+  'recusarSolicitacao',
+  'dadosRespostaOnline'
 ])
 
 function registrarIpc(): void {
@@ -418,6 +491,17 @@ function registrarIpc(): void {
   })
 
   ipcMain.handle('shell:abrirPasta', (_e, pasta: string) => shell.openPath(pasta))
+
+  ipcMain.handle('agendaOnline:estado', (): EstadoAgendaOnline => {
+    const ao = exigirRepo().configuracoes().agenda_online
+    return { ...agendaOnline, ativo: !!ao?.ativo, url: ao?.url ?? '' }
+  })
+  ipcMain.handle('agendaOnline:sincronizar', async (): Promise<EstadoAgendaOnline> => {
+    exigirRepo()
+    while (sincronizando) await new Promise((r) => setTimeout(r, 200))
+    await rodarAgenda()
+    return { ...agendaOnline }
+  })
 }
 
 // ---------- Janela ----------

@@ -1,0 +1,10 @@
+# Página pública de agendamento da Clinical Dents (Cloudflare Workers, plano grátis).
+name = "clinical-dents-agenda"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "clinical-dents-agenda"
+# Preenchido ao criar o banco com: npx wrangler d1 create clinical-dents-agenda
+database_id = "00000000-0000-0000-0000-000000000000"

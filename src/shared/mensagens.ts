@@ -1,6 +1,6 @@
 // Modelos de mensagem do WhatsApp e montagem dos links de envio.
 
-export type TipoMensagem = 'confirmacao' | 'aniversario' | 'retorno' | 'cobranca'
+export type TipoMensagem = 'confirmacao' | 'aniversario' | 'retorno' | 'cobranca' | 'online_aceito' | 'online_recusado'
 
 export const MODELOS_PADRAO: Record<TipoMensagem, string> = {
   confirmacao:
@@ -10,21 +10,35 @@ export const MODELOS_PADRAO: Record<TipoMensagem, string> = {
   retorno:
     'Olá, {nome}! Aqui é da {consultorio}. Já faz {tempo} desde a sua última consulta. Que tal agendar uma revisão? É só responder esta mensagem com o melhor dia e horário.',
   cobranca:
-    'Olá, {nome}! Aqui é da {consultorio}. Consta em aberto {descricao} no valor de {valor}, com vencimento em {vencimento}. Se já pagou, por favor desconsidere. Qualquer dúvida, estamos à disposição.'
+    'Olá, {nome}! Aqui é da {consultorio}. Consta em aberto {descricao} no valor de {valor}, com vencimento em {vencimento}. Se já pagou, por favor desconsidere. Qualquer dúvida, estamos à disposição.',
+  online_aceito:
+    'Olá, {nome}! Aqui é da {consultorio}. Recebemos seu pedido pelo site e sua avaliação está marcada {quando}, às {hora}{dentista}. Qualquer imprevisto, é só responder esta mensagem. Até lá!',
+  online_recusado:
+    'Olá, {nome}! Aqui é da {consultorio}. Recebemos seu pedido de avaliação {quando}, às {hora}, mas esse horário não está mais disponível. Qual outro dia e horário fica bom para você?'
 }
 
 export const ROTULOS_MENSAGEM: Record<TipoMensagem, string> = {
   confirmacao: 'Confirmação de consulta',
   aniversario: 'Aniversário',
   retorno: 'Lembrete de retorno',
-  cobranca: 'Parcela em atraso'
+  cobranca: 'Parcela em atraso',
+  online_aceito: 'Pedido online aceito',
+  online_recusado: 'Pedido online: pedir outro horário'
 }
 
 export const VARIAVEIS: Record<TipoMensagem, string[]> = {
   confirmacao: ['{nome}', '{consultorio}', '{quando}', '{data}', '{hora}'],
   aniversario: ['{nome}', '{consultorio}'],
   retorno: ['{nome}', '{consultorio}', '{tempo}', '{ultima}'],
-  cobranca: ['{nome}', '{consultorio}', '{descricao}', '{valor}', '{vencimento}']
+  cobranca: ['{nome}', '{consultorio}', '{descricao}', '{valor}', '{vencimento}'],
+  online_aceito: ['{nome}', '{consultorio}', '{quando}', '{data}', '{hora}', '{dentista}'],
+  online_recusado: ['{nome}', '{consultorio}', '{quando}', '{data}', '{hora}']
+}
+
+/** Só os dígitos do telefone, sem o 55 do Brasil: serve para achar o paciente pelo número. */
+export function digitosTelefone(t: string | null | undefined): string {
+  const d = (t ?? '').replace(/\D/g, '')
+  return d.length > 11 && d.startsWith('55') ? d.slice(2) : d
 }
 
 export function preencher(modelo: string, valores: Record<string, string>): string {

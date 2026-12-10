@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'crypto'
 import type { DB } from './db'
 import type {
+  SolicitacaoOnline,
   Acordo,
   LinhaRepasse,
   Profissional,
@@ -38,7 +39,7 @@ import type {
 } from '@shared/types'
 import { calcularAlertas } from '@shared/anamnese'
 import { PROCEDIMENTOS_PADRAO } from '@shared/odonto'
-import { MODELOS_PADRAO, primeiroNome, quando, tempoDesde } from '@shared/mensagens'
+import { MODELOS_PADRAO, digitosTelefone, primeiroNome, quando, tempoDesde } from '@shared/mensagens'
 import { calcularTotal, centavos, dividirParcelas, somarMeses } from '@shared/financeiro'
 
 const CONFIG_PADRAO: Configuracoes = {
@@ -65,11 +66,12 @@ const CONFIG_PADRAO: Configuracoes = {
   backup_ultimo: '',
   whatsapp_modo: 'web',
   retorno_meses: 6,
-  mensagens: { ...MODELOS_PADRAO }
+  mensagens: { ...MODELOS_PADRAO },
+  agenda_online: { ativo: false, url: '', dias: 21, antecedencia_horas: 12 }
 }
 
 // Configurações que nunca saem do processo principal.
-const CHAVES_INTERNAS = new Set(['chave_anexos'])
+const CHAVES_INTERNAS = new Set(['chave_anexos', 'agenda_online_token'])
 
 const CAMPOS_PACIENTE = [
   'nome',
@@ -1188,6 +1190,185 @@ export class Repo {
       .all(pacienteId) as { tipo: string; texto: string; canal: string; enviado_em: string }[]
   }
 
+  // ---------- Agendamento online (link público) ----------
+
+  /** Chave secreta que liga este computador à página. Nunca sai do processo principal. */
+  tokenAgendaOnline(): string {
+    const linha = this.db.prepare(`SELECT valor FROM configuracoes WHERE chave = 'agenda_online_token'`).get() as
+      | { valor: string }
+      | undefined
+    if (linha) return JSON.parse(linha.valor)
+    const token = randomBytes(32).toString('base64url')
+    this.db
+      .prepare(`INSERT INTO configuracoes (chave, valor) VALUES ('agenda_online_token', ?)`)
+      .run(JSON.stringify(token))
+    return token
+  }
+
+  /**
+   * O que a página pública pode ver: horários de atendimento, dentistas e os horários ocupados.
+   * Nenhum nome de paciente, tipo de consulta ou observação sai daqui.
+   */
+  estadoPublico(): Record<string, unknown> {
+    const cfg = this.configuracoes()
+    const ao = { ...CONFIG_PADRAO.agenda_online, ...cfg.agenda_online }
+    const hoje = this.hoje()
+    const ate = (this.db.prepare(`SELECT date(?, ?) AS d`).get(hoje, `+${ao.dias + 1} days`) as { d: string }).d
+    const ocupados = this.db
+      .prepare(
+        `SELECT inicio, fim FROM agendamentos WHERE status <> 'cancelado' AND fim > ? AND inicio < ?
+         UNION ALL
+         SELECT inicio, fim FROM solicitacoes_online WHERE status = 'nova' AND fim > ? AND inicio < ?
+         ORDER BY inicio`
+      )
+      .all(hoje, ate, hoje, ate) as { inicio: string; fim: string }[]
+    const profissionais = this.listarProfissionais().map((p) => ({
+      id: p.id,
+      nome: p.nome,
+      especialidade: p.especialidade || (p.acordo === 'titular' ? 'Clínico geral' : ''),
+      cor: p.cor
+    }))
+    return {
+      clinica: { nome: cfg.consultorio_nome, endereco: cfg.endereco, telefone: cfg.telefone },
+      profissionais,
+      horarios: cfg.horarios,
+      duracao: cfg.duracao_padrao || 30,
+      dias: ao.dias,
+      antecedencia_horas: ao.antecedencia_horas,
+      ocupados
+    }
+  }
+
+  /** Guarda os pedidos que chegaram da página. Devolve quantos são novos. */
+  importarSolicitacoes(
+    lista: { id: string; criado_em: string; profissional_id: number | null; inicio: string; fim: string; nome: string; telefone: string; observacao: string | null }[]
+  ): number {
+    const stmt = this.db.prepare(
+      `INSERT OR IGNORE INTO solicitacoes_online (remoto_id, criado_em, nome, telefone, profissional_id, inicio, fim, observacao)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    const existe = this.db.prepare('SELECT 1 FROM profissionais WHERE id = ?')
+    let novas = 0
+    this.db.transaction(() => {
+      for (const s of lista) {
+        const prof = s.profissional_id && existe.get(s.profissional_id) ? s.profissional_id : null
+        const r = stmt.run(
+          String(s.id),
+          String(s.criado_em),
+          String(s.nome).slice(0, 120),
+          digitosTelefone(s.telefone).slice(0, 13),
+          prof,
+          String(s.inicio).slice(0, 16),
+          String(s.fim).slice(0, 16),
+          s.observacao ? String(s.observacao).slice(0, 500) : null
+        )
+        novas += r.changes
+      }
+    })()
+    return novas
+  }
+
+  private pacientePorTelefone(telefone: string): { id: number; nome: string } | null {
+    const alvo = digitosTelefone(telefone)
+    if (alvo.length < 10) return null
+    const candidatos = this.db
+      .prepare(`SELECT id, nome, whatsapp, telefone FROM pacientes WHERE ativo = 1 AND (whatsapp IS NOT NULL OR telefone IS NOT NULL)`)
+      .all() as { id: number; nome: string; whatsapp: string | null; telefone: string | null }[]
+    const igual = (t: string | null): boolean => {
+      const d = digitosTelefone(t)
+      // Compara sem o 9 extra do celular, que às vezes falta em cadastros antigos.
+      return d.length >= 10 && (d === alvo || d.slice(-8) === alvo.slice(-8) && d.slice(0, 2) === alvo.slice(0, 2))
+    }
+    const p = candidatos.find((c) => igual(c.whatsapp) || igual(c.telefone))
+    return p ? { id: p.id, nome: p.nome } : null
+  }
+
+  solicitacoesOnline(apenasNovas = false): SolicitacaoOnline[] {
+    const lista = this.db
+      .prepare(
+        `SELECT s.*, pr.nome AS profissional_nome FROM solicitacoes_online s
+         LEFT JOIN profissionais pr ON pr.id = s.profissional_id
+         ${apenasNovas ? `WHERE s.status = 'nova'` : `WHERE s.status = 'nova' OR s.recebida_em >= datetime('now','localtime','-30 days')`}
+         ORDER BY s.status = 'nova' DESC, s.inicio`
+      )
+      .all() as SolicitacaoOnline[]
+    const conflito = this.db.prepare(
+      `SELECT g.inicio, coalesce(p.nome, 'Horário bloqueado') AS nome FROM agendamentos g
+       LEFT JOIN pacientes p ON p.id = g.paciente_id
+       WHERE g.inicio < ? AND g.fim > ? AND g.status <> 'cancelado' LIMIT 1`
+    )
+    return lista.map((s) => {
+      if (s.status !== 'nova') return s
+      const c = conflito.get(s.fim, s.inicio) as { inicio: string; nome: string } | undefined
+      return {
+        ...s,
+        paciente_existente: this.pacientePorTelefone(s.telefone),
+        conflito: c ? `${c.nome} às ${c.inicio.slice(11, 16)}` : null
+      }
+    })
+  }
+
+  /**
+   * Aceita o pedido: usa o paciente com o mesmo telefone (ou cria um cadastro simples)
+   * e marca a avaliação na agenda.
+   */
+  aceitarSolicitacao(id: number): { solicitacao: SolicitacaoOnline; paciente_id: number; agendamento_id: number } {
+    const s = this.db.prepare('SELECT * FROM solicitacoes_online WHERE id = ?').get(id) as SolicitacaoOnline | undefined
+    if (!s) throw new Error('Pedido não encontrado.')
+    if (s.status !== 'nova') throw new Error('Este pedido já foi respondido.')
+    return this.db.transaction(() => {
+      let pacienteId = this.pacientePorTelefone(s.telefone)?.id
+      if (!pacienteId) {
+        pacienteId = this.criarPaciente({
+          nome: s.nome,
+          whatsapp: telefoneBR(s.telefone),
+          whatsapp_optin: 1,
+          observacoes: 'Cadastro feito pelo agendamento online. Completar na primeira consulta.'
+        } as PacienteInput).id
+      }
+      const ag = this.salvarAgendamento({
+        paciente_id: pacienteId,
+        inicio: s.inicio,
+        fim: s.fim,
+        tipo: 'avaliação',
+        status: 'agendado',
+        observacao: ['Pedido pelo link online.', s.observacao ? `Motivo: ${s.observacao}` : ''].filter(Boolean).join(' '),
+        profissional_id: s.profissional_id
+      })
+      this.db
+        .prepare(`UPDATE solicitacoes_online SET status = 'aceita', paciente_id = ?, agendamento_id = ? WHERE id = ?`)
+        .run(pacienteId, ag.id, id)
+      this.auditar('aceitar', 'solicitacoes_online', id, { agendamento: ag.id })
+      return { solicitacao: { ...s, status: 'aceita' as const }, paciente_id: pacienteId!, agendamento_id: ag.id }
+    })()
+  }
+
+  recusarSolicitacao(id: number): void {
+    const r = this.db.prepare(`UPDATE solicitacoes_online SET status = 'recusada' WHERE id = ? AND status = 'nova'`).run(id)
+    if (!r.changes) throw new Error('Este pedido já foi respondido.')
+    this.auditar('recusar', 'solicitacoes_online', id)
+  }
+
+  /** Dados para o texto do WhatsApp de resposta ao pedido. */
+  dadosRespostaOnline(id: number): Record<string, string> {
+    const s = this.db
+      .prepare(
+        `SELECT s.nome, s.inicio, pr.nome AS dentista FROM solicitacoes_online s
+         LEFT JOIN profissionais pr ON pr.id = s.profissional_id WHERE s.id = ?`
+      )
+      .get(id) as { nome: string; inicio: string; dentista: string | null } | undefined
+    if (!s) throw new Error('Pedido não encontrado.')
+    const data = s.inicio.slice(0, 10)
+    return {
+      nome: primeiroNome(s.nome),
+      consultorio: this.configuracoes().consultorio_nome,
+      quando: quando(data, this.hoje()),
+      data: `${data.slice(8, 10)}/${data.slice(5, 7)}`,
+      hora: s.inicio.slice(11, 16),
+      dentista: s.dentista ? ` com ${s.dentista}` : ''
+    }
+  }
+
   private hoje(): string {
     return (this.db.prepare(`SELECT date('now','localtime') AS d`).get() as { d: string }).d
   }
@@ -1210,6 +1391,12 @@ function hashEvolucao(e: Pick<Evolucao, 'paciente_id' | 'criada_em' | 'finalizad
   return createHash('sha256')
     .update([e.paciente_id, e.criada_em, e.finalizada_em, e.adendo_de ?? '', e.texto].join('\u0001'))
     .digest('hex')
+}
+
+function telefoneBR(d: string): string {
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`
+  return d
 }
 
 function normalizar<T>(v: T): T | null {

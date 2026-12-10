@@ -54,9 +54,10 @@ export default function App() {
     let vivo = true
     const atualizar = async (): Promise<void> => {
       try {
-        const c = await api.centralMensagens()
+        const [c, pedidos] = await Promise.all([api.centralMensagens(), api.solicitacoesOnline(true)])
         const n = (l: { enviada_em: string | null }[]): number => l.filter((i) => !i.enviada_em).length
         const partes: [number, string, string][] = [
+          [pedidos.length, 'pedido de agendamento pelo site', 'pedidos de agendamento pelo site'],
           [n(c.confirmacoes), 'confirmação', 'confirmações'],
           [n(c.aniversarios), 'aniversariante', 'aniversariantes'],
           [n(c.retornos), 'retorno', 'retornos'],
@@ -75,11 +76,16 @@ export default function App() {
     }
     atualizar()
     const t = window.setInterval(atualizar, 5 * 60_000)
+    const sairNovas = api.aoAviso('agenda-online:novas', () => void atualizar())
     return () => {
       vivo = false
       window.clearInterval(t)
+      sairNovas()
     }
   }, [estado, tela.nome])
+
+  // Clique na notificação do Windows leva para a tela indicada.
+  useEffect(() => api.aoAviso('navegar', (nome) => setTela({ nome } as Tela)), [])
 
   async function bloquear(): Promise<void> {
     setEstado(await api.bloquear())
@@ -127,7 +133,7 @@ export default function App() {
       <main className="conteudo">
         {pendentes.total > 0 && tela.nome !== 'mensagens' && (
           <button className="barra-aviso" onClick={() => setTela({ nome: 'mensagens' })}>
-            <span aria-hidden>🔔</span> Mensagens para enviar hoje: {pendentes.resumo}. <u>Abrir</u>
+            <span aria-hidden>🔔</span> Para responder hoje: {pendentes.resumo}. <u>Abrir</u>
           </button>
         )}
         {tela.nome === 'agenda' && <Agenda abrirPaciente={(id) => setTela({ nome: 'paciente', id })} />}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Configuracoes as Cfg, HorarioDia } from '@shared/types'
+import type { AgendaOnlineConfig, Configuracoes as Cfg, EstadoAgendaOnline, HorarioDia } from '@shared/types'
 import { api } from '../lib/api'
 import { DIAS_SEMANA, mascararCPF } from '../lib/formato'
 import { ProcedimentosConfig } from '../components/ProcedimentosConfig'
@@ -10,9 +10,12 @@ export function Configuracoes() {
   const [msg, setMsg] = useState('')
   const [senhas, setSenhas] = useState({ atual: '', nova: '', repete: '' })
   const [msgSenha, setMsgSenha] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null)
+  const [online, setOnline] = useState<EstadoAgendaOnline | null>(null)
+  const [copiado, setCopiado] = useState(false)
 
   useEffect(() => {
     api.configuracoes().then(setC)
+    api.agendaOnline.estado().then(setOnline)
   }, [])
   if (!c) return null
 
@@ -31,6 +34,15 @@ export function Configuracoes() {
     const { backup_ultimo: _u, backup_pasta_extra: _p, ...resto } = c
     setC(await api.salvarConfiguracoes(resto))
     setMsg('Configurações salvas.')
+    // Horários, dentistas ou o próprio link podem ter mudado: atualiza a página pública já.
+    if (resto.agenda_online?.url) setOnline(await api.agendaOnline.sincronizar())
+  }
+
+  const ao = (parte: Partial<AgendaOnlineConfig>): void => campo('agenda_online', { ...c.agenda_online, ...parte })
+  async function copiarLink(): Promise<void> {
+    await navigator.clipboard.writeText(c!.agenda_online.url.trim())
+    setCopiado(true)
+    window.setTimeout(() => setCopiado(false), 2000)
   }
 
   async function trocarSenha(): Promise<void> {
@@ -187,6 +199,72 @@ export function Configuracoes() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="cartao">
+        <h3>Agendamento online (link público)</h3>
+        <p className="suave pequeno">
+          Uma página onde qualquer pessoa vê os horários livres e pede uma avaliação. Ela só recebe os horários ocupados, sem nome de paciente. Os
+          pedidos chegam em Mensagens › Pedidos do site, e saem da internet assim que chegam aqui.
+        </p>
+        <div className="grade g3" style={{ marginTop: 12 }}>
+          <label className="campo" style={{ gridColumn: 'span 2' }}>
+            Endereço da página
+            <input
+              placeholder="https://clinical-dents-agenda.….workers.dev"
+              value={c.agenda_online.url}
+              onChange={(e) => ao({ url: e.target.value })}
+            />
+          </label>
+          <label className="campo">
+            Situação
+            <select value={c.agenda_online.ativo ? '1' : '0'} onChange={(e) => ao({ ativo: e.target.value === '1' })}>
+              <option value="1">Ativo: aceitando pedidos</option>
+              <option value="0">Pausado: a página não mostra horários</option>
+            </select>
+          </label>
+          <label className="campo">
+            Mostrar horários dos próximos
+            <select value={c.agenda_online.dias} onChange={(e) => ao({ dias: Number(e.target.value) })}>
+              {[7, 14, 21, 30, 45, 60].map((d) => (
+                <option key={d} value={d}>
+                  {d} dias
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="campo">
+            Antecedência mínima
+            <select value={c.agenda_online.antecedencia_horas} onChange={(e) => ao({ antecedencia_horas: Number(e.target.value) })}>
+              {[2, 4, 12, 24, 48].map((h) => (
+                <option key={h} value={h}>
+                  {h} horas
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {c.agenda_online.url && (
+          <div className="linha" style={{ marginTop: 12, flexWrap: 'wrap' }}>
+            <button className="btn pequeno" onClick={copiarLink}>
+              {copiado ? '✓ Link copiado' : 'Copiar link'}
+            </button>
+            <button className="btn pequeno" onClick={() => window.open(c.agenda_online.url.trim(), '_blank')}>
+              Abrir a página
+            </button>
+            <span className="pequeno suave">
+              {online?.erro
+                ? `Última tentativa falhou: ${online.erro}`
+                : online?.ultima_sincronizacao
+                  ? `Atualizada às ${new Date(online.ultima_sincronizacao).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+                  : 'Salve para conectar.'}
+            </span>
+          </div>
+        )}
+        <p className="suave pequeno" style={{ marginBottom: 0 }}>
+          A duração de cada horário é a duração padrão da consulta, e os dias e horas de atendimento são os da tabela acima. Se o computador
+          ficar mais de 3 dias desligado, a página para de mostrar horários até ele voltar.
+        </p>
       </div>
 
       <ProcedimentosConfig />

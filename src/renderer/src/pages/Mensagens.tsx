@@ -1,36 +1,42 @@
 import { useEffect, useState } from 'react'
-import type { CentralMensagens, Configuracoes, ItemMensagem } from '@shared/types'
-import { ROTULOS_MENSAGEM, linkEnvio, preencher, type TipoMensagem } from '@shared/mensagens'
+import type { CentralMensagens, Configuracoes, EstadoAgendaOnline, ItemMensagem, SolicitacaoOnline } from '@shared/types'
+import { ROTULOS_MENSAGEM, linkEnvio, preencher } from '@shared/mensagens'
 import { api } from '../lib/api'
 import { dataBR, dataHoraBR } from '../lib/formato'
 
-type Aba = TipoMensagem
+type Tipo = ItemMensagem['tipo']
+type Aba = Tipo | 'online'
 
 export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
   const [cfg, setCfg] = useState<Configuracoes | null>(null)
   const [central, setCentral] = useState<CentralMensagens | null>(null)
   const [data, setData] = useState<string | undefined>()
-  const [aba, setAba] = useState<Aba>('confirmacao')
+  const [aba, setAba] = useState<Aba | null>(null)
   const [erro, setErro] = useState('')
+  const [pedidos, setPedidos] = useState<SolicitacaoOnline[]>([])
 
   async function carregar(d = data): Promise<void> {
-    const [c, m] = await Promise.all([api.configuracoes(), api.centralMensagens(d)])
+    const [c, m, p] = await Promise.all([api.configuracoes(), api.centralMensagens(d), api.solicitacoesOnline()])
     setCfg(c)
     setCentral(m)
+    setPedidos(p)
+    setAba((a) => a ?? (p.some((x) => x.status === 'nova') ? 'online' : 'confirmacao'))
   }
   useEffect(() => {
     carregar()
   }, [data])
+  useEffect(() => api.aoAviso('agenda-online:novas', () => void carregar()), [data])
 
-  if (!cfg || !central) return null
+  if (!cfg || !central || !aba) return null
 
-  const listas: Record<Aba, ItemMensagem[]> = {
+  const listas: Record<Tipo, ItemMensagem[]> = {
     confirmacao: central.confirmacoes,
     aniversario: central.aniversarios,
     retorno: central.retornos,
     cobranca: central.cobrancas
   }
-  const pendentes = (t: Aba): number => listas[t].filter((i) => !i.enviada_em).length
+  const pendentes = (t: Aba): number =>
+    t === 'online' ? pedidos.filter((p) => p.status === 'nova').length : listas[t].filter((i) => !i.enviada_em).length
 
   async function enviar(i: ItemMensagem, texto: string): Promise<void> {
     setErro('')
@@ -63,9 +69,9 @@ export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
       </div>
 
       <div className="abas">
-        {(['confirmacao', 'aniversario', 'retorno', 'cobranca'] as Aba[]).map((t) => (
+        {(['online', 'confirmacao', 'aniversario', 'retorno', 'cobranca'] as Aba[]).map((t) => (
           <button key={t} className={aba === t ? 'ativo' : ''} onClick={() => setAba(t)}>
-            {ROTULOS_MENSAGEM[t]} {pendentes(t) > 0 && <span className="selo">{pendentes(t)}</span>}
+            {t === 'online' ? 'Pedidos do site' : ROTULOS_MENSAGEM[t]} {pendentes(t) > 0 && <span className="selo">{pendentes(t)}</span>}
           </button>
         ))}
       </div>
@@ -89,6 +95,11 @@ export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
         </p>
       )}
 
+      {aba === 'online' && (
+        <PedidosOnline cfg={cfg} pedidos={pedidos} recarregar={() => carregar()} setErro={setErro} abrirPaciente={props.abrirPaciente} />
+      )}
+
+      {aba !== 'online' && (
       <div className="cartao" style={{ padding: 0 }}>
         {listas[aba].map((i) => (
           <LinhaMensagem
@@ -112,6 +123,144 @@ export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
             }
           </div>
         )}
+      </div>
+      )}
+    </>
+  )
+}
+
+function PedidosOnline(props: {
+  cfg: Configuracoes
+  pedidos: SolicitacaoOnline[]
+  recarregar: () => void
+  setErro: (e: string) => void
+  abrirPaciente: (id: number) => void
+}) {
+  const [estado, setEstado] = useState<EstadoAgendaOnline | null>(null)
+  const [ocupado, setOcupado] = useState<number | null>(null)
+  const [atualizando, setAtualizando] = useState(false)
+  useEffect(() => {
+    api.agendaOnline.estado().then(setEstado)
+  }, [props.pedidos])
+
+  async function atualizar(): Promise<void> {
+    setAtualizando(true)
+    try {
+      setEstado(await api.agendaOnline.sincronizar())
+      props.recarregar()
+    } finally {
+      setAtualizando(false)
+    }
+  }
+
+  async function responder(p: SolicitacaoOnline, aceitar: boolean): Promise<void> {
+    props.setErro('')
+    setOcupado(p.id)
+    try {
+      const dados = await api.dadosRespostaOnline(p.id)
+      const texto = preencher(props.cfg.mensagens[aceitar ? 'online_aceito' : 'online_recusado'], dados)
+      if (aceitar) {
+        const r = await api.aceitarSolicitacao(p.id)
+        await api.registrarMensagem(r.paciente_id, 'online_aceito', `pedido-${p.id}`, texto)
+      } else {
+        await api.recusarSolicitacao(p.id)
+      }
+      const url = linkEnvio(props.cfg.whatsapp_modo, p.telefone, texto)
+      if (url) await api.abrirWhatsApp(url)
+      props.recarregar()
+    } catch (e) {
+      props.setErro((e as Error).message)
+    } finally {
+      setOcupado(null)
+    }
+  }
+
+  const fmtTel = (d: string): string =>
+    d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : d
+  const diaSemana = (iso: string): string =>
+    ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'][new Date(`${iso.slice(0, 10)}T12:00`).getDay()]
+
+  return (
+    <>
+      <div className="linha" style={{ marginBottom: 12, justifyContent: 'space-between' }}>
+        <span className="suave pequeno">
+          {!estado?.url
+            ? 'O link de agendamento ainda não foi configurado (Configurações › Agendamento online).'
+            : !estado.ativo
+              ? 'O link está pausado: a página não mostra horários. Ative em Configurações.'
+              : estado.erro
+                ? <span style={{ color: 'var(--vermelho, #c2413a)' }}>Não foi possível falar com a página: {estado.erro}</span>
+                : estado.ultima_sincronizacao
+                  ? `Página atualizada às ${new Date(estado.ultima_sincronizacao).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. Confere pedidos novos a cada 2 minutos.`
+                  : 'Conectando à página…'}
+        </span>
+        {estado?.url && (
+          <button className="btn pequeno" disabled={atualizando} onClick={atualizar}>
+            {atualizando ? 'Atualizando…' : 'Atualizar agora'}
+          </button>
+        )}
+      </div>
+      <div className="cartao" style={{ padding: 0 }}>
+        {props.pedidos.map((p) => (
+          <div key={p.id} className={`msg-linha ${p.status !== 'nova' ? 'enviada' : ''}`}>
+            <div className="msg-quem">
+              <div className="msg-hora" style={{ textAlign: 'center', lineHeight: 1.2 }}>
+                {p.inicio.slice(11, 16)}
+                <div className="pequeno suave">
+                  {diaSemana(p.inicio)} {p.inicio.slice(8, 10)}/{p.inicio.slice(5, 7)}
+                </div>
+              </div>
+              <div>
+                <b>{p.nome}</b>
+                <div className="suave pequeno">{fmtTel(p.telefone)}</div>
+              </div>
+            </div>
+            <div className="msg-texto">
+              <div className="pequeno">
+                Avaliação{p.profissional_nome ? ` com ${p.profissional_nome}` : ' · sem preferência de dentista'}
+              </div>
+              {p.observacao && <div className="pequeno suave">“{p.observacao}”</div>}
+              <div style={{ marginTop: 4, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {p.status === 'nova' &&
+                  (p.paciente_existente ? (
+                    <span className="selo verde" title="Mesmo telefone de um paciente cadastrado">
+                      Já é paciente: {p.paciente_existente.nome}
+                    </span>
+                  ) : (
+                    <span className="selo">Paciente novo (cadastro simples ao aceitar)</span>
+                  ))}
+                {p.conflito && <span className="selo alerta">Horário já ocupado: {p.conflito}</span>}
+                <span className="pequeno suave">pedido em {new Date(p.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+              </div>
+            </div>
+            <div className="msg-acoes">
+              {p.status === 'nova' ? (
+                <>
+                  <button className="btn pequeno primario" disabled={!!p.conflito || ocupado === p.id} onClick={() => responder(p, true)}
+                    title="Marca a avaliação na agenda e abre o WhatsApp com a confirmação">
+                    Aceitar e avisar
+                  </button>
+                  <button className="btn pequeno" disabled={ocupado === p.id} onClick={() => responder(p, false)}
+                    title="Abre o WhatsApp perguntando outro horário">
+                    Pedir outro horário
+                  </button>
+                </>
+              ) : p.status === 'aceita' ? (
+                <>
+                  <span className="selo verde">Marcado na agenda</span>
+                  {p.paciente_id && (
+                    <button className="btn pequeno" onClick={() => props.abrirPaciente(p.paciente_id!)}>
+                      Ver paciente
+                    </button>
+                  )}
+                </>
+              ) : (
+                <span className="selo">Outro horário pedido</span>
+              )}
+            </div>
+          </div>
+        ))}
+        {props.pedidos.length === 0 && <div className="vazio">Nenhum pedido pelo site nos últimos 30 dias.</div>}
       </div>
     </>
   )

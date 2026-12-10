@@ -55,3 +55,14 @@ A senha criada no primeiro acesso criptografa o banco e todos os backups. **Sem 
 ## Atualizar o app no consultório
 
 O código fica em github.com/MOAF226/clinical-dents (privado). Para instalar a versão mais nova no PC, rode `scripts\atualizar.ps1` (botão direito › Executar com o PowerShell). Ele faz `git pull`, gera o instalador e instala por cima, sem mexer nos dados (que ficam em `%APPDATA%\Clinical Dents` e nos backups).
+
+## 0.6.0: link público de agendamento
+
+- `online/`: página pública + serviço (Cloudflare Workers + D1, plano grátis). Recebe do app só os horários
+  ocupados (sem nomes) e guarda os pedidos até o app buscá-los; depois apaga.
+- App: Configurações › Agendamento online (endereço, ativo/pausado, dias, antecedência). Sincroniza a cada 2 min.
+  Pedidos chegam em Mensagens › Pedidos do site, com aviso no menu e notificação do Windows.
+  "Aceitar e avisar" marca a avaliação (usa o paciente com o mesmo telefone ou cria um cadastro simples) e abre o WhatsApp.
+- Publicar a página (uma vez), na pasta `online`:
+  `npm install`, `npx wrangler login`, `npx wrangler d1 create clinical-dents-agenda` (copiar o id para wrangler.toml),
+  `npx wrangler d1 execute clinical-dents-agenda --remote --file=schema.sql`, `npx wrangler deploy`.
