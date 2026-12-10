@@ -93,3 +93,11 @@ O código fica em github.com/MOAF226/clinical-dents (privado). Para instalar a v
   as permissões são conferidas na central e a auditoria registra quem fez. Backup só na recepção.
 - Com a central ligada, fechar a janela esconde o app perto do relógio (o banco continua aberto para o notebook) e o
   Clinical Dents abre sozinho quando o Windows liga. Na primeira vez o Firewall do Windows pede permissão: Permitir (redes privadas).
+
+## 0.9.0
+
+- Ajuda dentro do sistema (botão "?" no canto): assistente próprio, sem internet, que entende a pergunta do jeito que a
+  pessoa escreve (src/renderer/src/lib/ajuda.ts: artigos com palavras-chave). Respeita o perfil (secretária não vê o que é clínico).
+- Tour guiado animado (destaque, cursor que anda e clica, balão com progresso): visão geral, agendar, paciente, receita,
+  mensagens, financeiro e backup. Passos de telas que o perfil não vê são pulados. Na primeira entrada a ajuda se apresenta.
+- Janela "Novidades da versão" depois de cada atualização (src/shared/novidades.ts: a primeira entrada é a versão atual).

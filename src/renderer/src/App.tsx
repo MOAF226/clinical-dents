@@ -4,6 +4,8 @@ import { ROTULO_PERFIL } from '@shared/types'
 import { SessaoContexto } from './lib/sessao'
 import { Usuarios } from './pages/Usuarios'
 import { MinhaSenha } from './components/MinhaSenha'
+import { Ajuda } from './components/Ajuda'
+import { Novidades } from './components/Novidades'
 import { api } from './lib/api'
 import { LOGO_SIMBOLO_BRANCO } from '@shared/marca'
 import { Entrada } from './pages/Entrada'
@@ -36,6 +38,7 @@ export default function App() {
   const [sessao, setSessao] = useState<UsuarioPublico | null>(null)
   const [trocandoSenha, setTrocandoSenha] = useState(false)
   const [rede, setRede] = useState<EstadoRede>({ modo: 'local' })
+  const [tourPedido, setTourPedido] = useState<string | null>(null)
 
   useEffect(() => {
     if (estado !== 'aberto') return setSessao(null)
@@ -197,6 +200,8 @@ export default function App() {
         {tela.nome === 'usuarios' && gestor && <Usuarios />}
       </main>
       {trocandoSenha && <MinhaSenha aoFechar={() => setTrocandoSenha(false)} />}
+      <Ajuda key={sessao.id} irPara={setTela} tourPedido={tourPedido} aoIniciarTour={() => setTourPedido(null)} />
+      <Novidades key={`n${sessao.id}`} aoMostrarTour={setTourPedido} />
     </div>
     </SessaoContexto.Provider>
   )

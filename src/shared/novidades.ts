@@ -1,0 +1,62 @@
+// O que mudou em cada versão. A primeira da lista é a versão atual: ao entrar depois de
+// atualizar, cada pessoa vê uma vez a janela "Novidades".
+
+export interface Novidade {
+  versao: string
+  data: string
+  itens: { titulo: string; texto: string; tour?: string; gestor?: boolean }[]
+}
+
+export const NOVIDADES: Novidade[] = [
+  {
+    versao: '0.9.0',
+    data: '2026-12-10',
+    itens: [
+      {
+        titulo: 'Ajuda dentro do sistema',
+        texto: 'Clique no botão "?" no canto da tela e pergunte do seu jeito, por exemplo "como faço uma receita?". A resposta vem na hora, mesmo sem internet.'
+      },
+      {
+        titulo: 'Tour guiado',
+        texto: 'A ajuda mostra na tela, passo a passo, onde clicar para agendar, cadastrar paciente, emitir receita, mandar mensagens e muito mais.',
+        tour: 'geral'
+      },
+      {
+        titulo: 'Novidades a cada versão',
+        texto: 'Sempre que o sistema for atualizado, esta janela mostra rapidinho o que mudou.'
+      }
+    ]
+  },
+  {
+    versao: '0.8.0',
+    data: '2026-12-10',
+    itens: [
+      {
+        titulo: 'Notebook com os mesmos dados da recepção',
+        texto: 'Em Configurações › Rede do consultório, o computador da recepção vira a central e o notebook usa os mesmos pacientes e a mesma agenda pela rede.',
+        gestor: true
+      }
+    ]
+  },
+  {
+    versao: '0.7.0',
+    data: '2026-12-10',
+    itens: [
+      { titulo: 'Login para cada pessoa', texto: 'Cada um entra com o próprio usuário e senha. A secretária não vê o prontuário clínico.' },
+      { titulo: 'Documentos com papel timbrado', texto: 'Receita, atestado, recibo e orçamento saem com a logo e o CRO.' },
+      { titulo: 'Visual novo', texto: 'Cores e letras iguais à identidade da Clinical Dents.' }
+    ]
+  }
+]
+
+export const VERSAO_ATUAL = NOVIDADES[0].versao
+
+/** Compara "0.10.0" com "0.9.0" número a número. */
+export function versaoMaior(a: string, b: string): boolean {
+  const x = a.split('.').map(Number)
+  const y = b.split('.').map(Number)
+  for (let i = 0; i < Math.max(x.length, y.length); i++) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) > (y[i] ?? 0)
+  }
+  return false
+}
