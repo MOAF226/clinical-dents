@@ -153,3 +153,20 @@ table.tabela { width: 100%; border-collapse: collapse; }
 .anexo-nome { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .anexo-desc { font-size: 12.5px; padding: 5px 8px; }
 .tabela input.celula, .tabela select.celula { padding: 5px 8px; font-size: 13px; }
+
+/* Fase 3: orçamentos e financeiro */
+.selo.verde { background: var(--verde-claro); color: var(--verde); }
+.selo.cinza { background: #eef1f4; color: var(--cinza); }
+.valor-grande { font-family: 'Manrope', sans-serif; font-weight: 800; font-size: 22px; color: var(--texto); letter-spacing: -0.3px; }
+.valor-grande.verde { color: var(--verde); }
+.valor-grande.vermelho { color: var(--vermelho); }
+.indicadores { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+.indicadores .cartao { margin: 0; padding: 14px 16px; }
+.indicadores .cartao + .cartao { margin-top: 0; }
+.orcamento { border: 1px solid var(--borda); border-radius: 10px; padding: 14px 16px; margin-top: 12px; }
+.itens-orc { list-style: none; padding: 0; margin: 10px 0; font-size: 13px; }
+.itens-orc li { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px dashed var(--borda); }
+.itens-orc li.nao { color: var(--cinza); text-decoration: line-through; }
+.item-receita { border: 1px solid var(--borda); border-radius: 10px; padding: 10px; margin-bottom: 8px; background: #fbfcfe; }
+.tabela tfoot td { border-bottom: none; }
+.abas { flex-wrap: wrap; }

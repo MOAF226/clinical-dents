@@ -92,6 +92,8 @@ export interface Configuracoes {
   endereco: string
   telefone: string
   email: string
+  dentista_cpf: string // vai no recibo (o dentista atende como pessoa física)
+  cidade: string // "São Paulo, 9 de dezembro de 2026"
   duracao_padrao: number // minutos
   intervalo_agenda: number // minutos por linha da agenda
   horarios: HorarioDia[] // índice 0 = domingo
@@ -169,3 +171,135 @@ export interface Anexo {
   descricao: string | null
   criado_em: string
 }
+
+// ---------- Fase 3: orçamentos, financeiro e documentos ----------
+
+export type StatusOrcamento = 'aberto' | 'aprovado' | 'recusado' | 'cancelado'
+export type TipoDesconto = 'valor' | 'percentual'
+
+export interface OrcamentoItem {
+  id: number
+  orcamento_id: number
+  odontograma_item_id: number | null
+  procedimento_id: number | null
+  descricao: string
+  dente: number // 0 = geral
+  faces: string
+  valor: number
+  aprovado: number // 0 ou 1 (aprovação parcial)
+}
+
+export type OrcamentoItemInput = Omit<OrcamentoItem, 'id' | 'orcamento_id' | 'aprovado'>
+
+export interface Orcamento {
+  id: number
+  paciente_id: number
+  criado_em: string
+  validade: string // AAAA-MM-DD
+  status: StatusOrcamento
+  desconto_tipo: TipoDesconto
+  desconto: number
+  forma_pagamento: string | null
+  observacao: string | null
+  aprovado_em: string | null
+  itens: OrcamentoItem[]
+  subtotal: number // dos itens (aprovados, se aprovado)
+  total: number // subtotal menos desconto
+}
+
+export interface OrcamentoInput {
+  validade: string
+  desconto_tipo: TipoDesconto
+  desconto: number
+  forma_pagamento: string | null
+  observacao: string | null
+  itens: OrcamentoItemInput[]
+}
+
+export interface PlanoPagamento {
+  parcelas: number
+  primeiro_vencimento: string // AAAA-MM-DD
+  forma: string
+  entrada_paga: boolean // primeira parcela já recebida hoje
+}
+
+export interface Recebimento {
+  id: number
+  paciente_id: number | null
+  orcamento_id: number | null
+  descricao: string
+  valor: number
+  vencimento: string // AAAA-MM-DD
+  pago_em: string | null // AAAA-MM-DD
+  forma: string | null
+  parcela: string | null // "2/5"
+  cancelado: number
+  observacao: string | null
+  criado_em: string
+  paciente_nome?: string | null
+}
+
+export interface RecebimentoInput {
+  paciente_id: number | null
+  descricao: string
+  valor: number // total; dividido se parcelas > 1
+  vencimento: string
+  parcelas: number
+  pago: boolean // primeira parcela já recebida
+  forma: string
+  observacao: string | null
+}
+
+export interface Despesa {
+  id: number
+  data: string // AAAA-MM-DD
+  descricao: string
+  categoria: string
+  valor: number
+  dedutivel: number // entra no livro-caixa do Carnê-Leão
+  observacao: string | null
+  criado_em: string
+}
+
+export type DespesaInput = Omit<Despesa, 'id' | 'criado_em'>
+
+export interface ResumoFinanceiro {
+  recebido: number
+  a_receber: number // vence no período e não foi pago
+  em_atraso: number // vencido até hoje, qualquer período
+  despesas: number
+  despesas_dedutiveis: number
+}
+
+export interface LinhaCarneLeao {
+  pagador_nome: string
+  pagador_cpf: string | null
+  beneficiario_nome: string
+  beneficiario_cpf: string | null
+  valor: number
+  pagamentos: number
+}
+
+export interface ItemReceita {
+  medicamento: string
+  quantidade: string
+  posologia: string
+  uso: 'interno' | 'externo'
+}
+
+export interface ReceitaDados {
+  itens: ItemReceita[]
+  duas_vias: boolean
+  data: string
+}
+
+export interface AtestadoDados {
+  modelo: 'comparecimento' | 'afastamento'
+  data: string
+  texto: string
+  cid: string
+}
+
+export type Documento =
+  | { id: number; paciente_id: number; tipo: 'receita'; dados: ReceitaDados; criado_em: string }
+  | { id: number; paciente_id: number; tipo: 'atestado'; dados: AtestadoDados; criado_em: string }

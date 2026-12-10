@@ -6,7 +6,9 @@ import { abrirBanco, bancoExiste, trocarSenha, type DB } from './db'
 import { Repo } from './repo'
 import { fazerBackup, listarBackups } from './backup'
 import { cifrarArquivo, decifrarArquivo, espelharAnexos, limparPasta } from './anexos'
-import type { EstadoApp, EstadoBackup } from '@shared/types'
+import { gerarPdf } from './pdf'
+import { htmlAtestado, htmlOrcamento, htmlReceita, htmlRecibo } from './documentos'
+import type { EstadoApp, EstadoBackup, Paciente } from '@shared/types'
 
 // Datas, horas e corretor ortográfico em português, qualquer que seja o idioma do Windows.
 app.commandLine.appendSwitch('lang', 'pt-BR')
@@ -112,7 +114,27 @@ const METODOS_REPO = new Set([
   'verificarEvolucoes',
   'listarAnexos',
   'descreverAnexo',
-  'removerAnexo'
+  'removerAnexo',
+  'orcamentos',
+  'obterOrcamento',
+  'salvarOrcamento',
+  'aprovarOrcamento',
+  'mudarStatusOrcamento',
+  'criarRecebimento',
+  'listarRecebimentos',
+  'recebimentosEmAtraso',
+  'recebimentosDoPaciente',
+  'receber',
+  'estornarRecebimento',
+  'editarRecebimento',
+  'cancelarRecebimento',
+  'listarDespesas',
+  'salvarDespesa',
+  'excluirDespesa',
+  'resumoFinanceiro',
+  'carneLeao',
+  'documentos',
+  'emitirDocumento'
 ])
 
 function registrarIpc(): void {
@@ -268,6 +290,92 @@ function registrarIpc(): void {
     const r = await dialog.showSaveDialog(janela!, { defaultPath: nome })
     if (r.canceled || !r.filePath) return false
     writeFileSync(r.filePath, dados)
+    return true
+  })
+
+  // ---------- PDFs (orçamento, recibo, receita, atestado) ----------
+
+  function montarHtml(tipo: string, id: number): { html: string; nome: string } {
+    const r = exigirRepo()
+    const cfg = r.configuracoes()
+    const paciente = (pid: number | null): Paciente => {
+      const p = pid ? r.obterPaciente(pid) : undefined
+      if (!p) throw new Error('Paciente não encontrado.')
+      return p
+    }
+    const primeiroNome = (p: Paciente): string => p.nome.split(' ')[0]
+    if (tipo === 'orcamento') {
+      const o = r.obterOrcamento(id)
+      const p = paciente(o.paciente_id)
+      return { html: htmlOrcamento(cfg, p, o), nome: `Orcamento ${o.id} - ${p.nome}` }
+    }
+    if (tipo === 'recibo') {
+      const rec = r.obterRecebimento(id)
+      const p = rec.paciente_id ? paciente(rec.paciente_id) : null
+      return { html: htmlRecibo(cfg, p, rec), nome: `Recibo ${rec.id}${p ? ` - ${p.nome}` : ''}` }
+    }
+    if (tipo === 'documento') {
+      const d = r.obterDocumento(id)
+      const p = paciente(d.paciente_id)
+      return d.tipo === 'receita'
+        ? { html: htmlReceita(cfg, p, d.dados), nome: `Receita ${d.dados.data} - ${primeiroNome(p)}` }
+        : { html: htmlAtestado(cfg, p, d.dados), nome: `Atestado ${d.dados.data} - ${primeiroNome(p)}` }
+    }
+    throw new Error('Documento desconhecido.')
+  }
+
+  const nomeSeguro = (s: string): string => s.replace(/[<>:"/\\|?*]/g, '_')
+
+  // Abre o PDF no leitor padrão do Windows (de onde se imprime). A cópia some ao bloquear/sair.
+  ipcMain.handle('pdf:abrir', async (_e, tipo: string, id: number) => {
+    const { html, nome } = montarHtml(tipo, id)
+    const pdf = await gerarPdf(html)
+    const pasta = join(pastaTemp, 'pdf')
+    mkdirSync(pasta, { recursive: true })
+    const caminho = join(pasta, `${nomeSeguro(nome)}.pdf`)
+    writeFileSync(caminho, pdf)
+    const erro = await shell.openPath(caminho)
+    if (erro) throw new Error(erro)
+  })
+
+  ipcMain.handle('pdf:salvar', async (_e, tipo: string, id: number) => {
+    const { html, nome } = montarHtml(tipo, id)
+    const destino = await dialog.showSaveDialog(janela!, {
+      defaultPath: join(app.getPath('documents'), `${nomeSeguro(nome)}.pdf`),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }]
+    })
+    if (destino.canceled || !destino.filePath) return false
+    writeFileSync(destino.filePath, await gerarPdf(html))
+    return true
+  })
+
+  // Planilha (CSV, abre no Excel) com os rendimentos do período para lançar no Carnê-Leão.
+  ipcMain.handle('financeiro:exportarCarneLeao', async (_e, de: string, ate: string) => {
+    const r = exigirRepo()
+    const linhas = r.carneLeao(de, ate)
+    const despesas = r.listarDespesas(de, ate).filter((d) => d.dedutivel)
+    const c = (v: unknown): string => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const num = (v: number): string => v.toFixed(2).replace('.', ',')
+    const csv = [
+      ['Rendimentos recebidos de pessoa física', `${de} a ${ate}`].map(c).join(';'),
+      ['Pagador (titular)', 'CPF do pagador', 'Beneficiário (paciente)', 'CPF do beneficiário', 'Pagamentos', 'Valor (R$)'].map(c).join(';'),
+      ...linhas.map((l) =>
+        [c(l.pagador_nome), c(l.pagador_cpf), c(l.beneficiario_nome), c(l.beneficiario_cpf), l.pagamentos, num(l.valor)].join(';')
+      ),
+      ['', '', '', '', c('Total'), num(linhas.reduce((s, l) => s + l.valor, 0))].join(';'),
+      '',
+      ['Despesas dedutíveis (livro-caixa)'].map(c).join(';'),
+      ['Data', 'Descrição', 'Categoria', 'Valor (R$)'].map(c).join(';'),
+      ...despesas.map((d) => [c(d.data), c(d.descricao), c(d.categoria), num(d.valor)].join(';')),
+      ['', '', c('Total'), num(despesas.reduce((s, d) => s + d.valor, 0))].join(';')
+    ].join('\r\n')
+    const destino = await dialog.showSaveDialog(janela!, {
+      defaultPath: join(app.getPath('documents'), `Carne-Leao ${de.slice(0, 7)}.csv`),
+      filters: [{ name: 'Planilha (CSV)', extensions: ['csv'] }]
+    })
+    if (destino.canceled || !destino.filePath) return false
+    // BOM para o Excel reconhecer os acentos.
+    writeFileSync(destino.filePath, '\ufeff' + csv, 'utf8')
     return true
   })
 

@@ -21,6 +21,11 @@ const api = {
     miniatura: (id: number) => ipcRenderer.invoke('anexos:miniatura', id),
     exportar: (id: number) => ipcRenderer.invoke('anexos:exportar', id)
   },
+  pdf: {
+    abrir: (tipo: string, id: number) => ipcRenderer.invoke('pdf:abrir', tipo, id),
+    salvar: (tipo: string, id: number) => ipcRenderer.invoke('pdf:salvar', tipo, id)
+  },
+  exportarCarneLeao: (de: string, ate: string) => ipcRenderer.invoke('financeiro:exportarCarneLeao', de, ate),
   abrirPasta: (pasta: string) => ipcRenderer.invoke('shell:abrirPasta', pasta)
 }
 

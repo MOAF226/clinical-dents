@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Configuracoes as Cfg, HorarioDia } from '@shared/types'
 import { api } from '../lib/api'
-import { DIAS_SEMANA } from '../lib/formato'
+import { DIAS_SEMANA, mascararCPF } from '../lib/formato'
 import { ProcedimentosConfig } from '../components/ProcedimentosConfig'
 
 export function Configuracoes() {
@@ -61,7 +61,7 @@ export function Configuracoes() {
 
       <div className="cartao">
         <h3>Consultório</h3>
-        <p className="suave pequeno">Estes dados aparecem no cabeçalho de receitas, atestados e orçamentos.</p>
+        <p className="suave pequeno">Estes dados aparecem no cabeçalho de receitas, atestados, orçamentos e recibos.</p>
         <div className="grade g3">
           <label className="campo">
             Nome do consultório
@@ -74,6 +74,14 @@ export function Configuracoes() {
           <label className="campo">
             CRO
             <input value={c.cro} placeholder="CRO-SP 00000" onChange={(e) => campo('cro', e.target.value)} />
+          </label>
+          <label className="campo">
+            CPF do dentista (vai no recibo)
+            <input value={c.dentista_cpf ?? ''} placeholder="000.000.000-00" onChange={(e) => campo('dentista_cpf', mascararCPF(e.target.value))} />
+          </label>
+          <label className="campo">
+            Cidade (data dos documentos)
+            <input value={c.cidade ?? ''} onChange={(e) => campo('cidade', e.target.value)} />
           </label>
           <label className="campo span2">
             Endereço

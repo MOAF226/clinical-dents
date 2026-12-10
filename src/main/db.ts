@@ -123,6 +123,79 @@ const MIGRACOES: string[] = [
     removido INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX idx_anexos_paciente ON anexos(paciente_id);
+  `,
+  // 3: orçamentos, financeiro e documentos
+  `
+  CREATE TABLE orcamentos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    paciente_id INTEGER NOT NULL REFERENCES pacientes(id),
+    criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    validade TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'aberto',
+    desconto_tipo TEXT NOT NULL DEFAULT 'valor',
+    desconto REAL NOT NULL DEFAULT 0,
+    forma_pagamento TEXT,
+    observacao TEXT,
+    aprovado_em TEXT
+  );
+  CREATE INDEX idx_orcamentos_paciente ON orcamentos(paciente_id);
+
+  CREATE TABLE orcamento_itens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    orcamento_id INTEGER NOT NULL REFERENCES orcamentos(id),
+    odontograma_item_id INTEGER REFERENCES odontograma_itens(id),
+    procedimento_id INTEGER REFERENCES procedimentos(id),
+    descricao TEXT NOT NULL,
+    dente INTEGER NOT NULL DEFAULT 0,
+    faces TEXT NOT NULL DEFAULT '',
+    valor REAL NOT NULL DEFAULT 0,
+    aprovado INTEGER NOT NULL DEFAULT 1
+  );
+  CREATE INDEX idx_orcamento_itens ON orcamento_itens(orcamento_id);
+
+  CREATE TABLE recebimentos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    paciente_id INTEGER REFERENCES pacientes(id),
+    orcamento_id INTEGER REFERENCES orcamentos(id),
+    descricao TEXT NOT NULL,
+    valor REAL NOT NULL,
+    vencimento TEXT NOT NULL,
+    pago_em TEXT,
+    forma TEXT,
+    parcela TEXT,
+    cancelado INTEGER NOT NULL DEFAULT 0,
+    observacao TEXT,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX idx_recebimentos_venc ON recebimentos(vencimento);
+  CREATE INDEX idx_recebimentos_pago ON recebimentos(pago_em);
+  CREATE INDEX idx_recebimentos_paciente ON recebimentos(paciente_id);
+
+  CREATE TABLE despesas (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    data TEXT NOT NULL,
+    descricao TEXT NOT NULL,
+    categoria TEXT NOT NULL,
+    valor REAL NOT NULL,
+    dedutivel INTEGER NOT NULL DEFAULT 1,
+    observacao TEXT,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX idx_despesas_data ON despesas(data);
+
+  -- Receitas e atestados emitidos: ficam guardados como foram impressos.
+  CREATE TABLE documentos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    paciente_id INTEGER NOT NULL REFERENCES pacientes(id),
+    tipo TEXT NOT NULL,
+    dados TEXT NOT NULL,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+  );
+  CREATE INDEX idx_documentos_paciente ON documentos(paciente_id);
+  CREATE TRIGGER documento_imutavel BEFORE UPDATE ON documentos
+  BEGIN SELECT RAISE(ABORT, 'Documento emitido não pode ser alterado.'); END;
+  CREATE TRIGGER documento_sem_exclusao BEFORE DELETE ON documentos
+  BEGIN SELECT RAISE(ABORT, 'Documento emitido não pode ser apagado.'); END;
   `
 ]
 

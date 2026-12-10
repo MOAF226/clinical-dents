@@ -4,7 +4,8 @@ Sistema de gestão do consultório Clinical Dents: app instalável no Windows, q
 
 **Fase 1 (pronta):** pacientes com anamnese e alertas, agenda por dia e semana, backup automático criptografado.
 **Fase 2 (pronta):** odontograma (permanente, decídua e mista, 5 faces), evolução clínica com finalização e adendo, anexos criptografados (radiografias, fotos, PDFs), tabela de procedimentos e preços.
-Próximas fases: orçamentos, financeiro e PDFs de receita e atestado; WhatsApp.
+**Fase 3 (pronta):** orçamentos a partir do odontograma (desconto, aprovação parcial, parcelas), recebimentos e despesas, resumo mensal e Carnê-Leão (planilha), PDFs de orçamento, recibo, receita (2 vias para antibiótico) e atestado.
+Próxima fase: WhatsApp.
 
 ## Como rodar no Windows
 

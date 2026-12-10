@@ -8,8 +8,10 @@ import { PacienteForm } from '../components/PacienteForm'
 import { Odontograma } from '../components/Odontograma'
 import { Evolucoes } from '../components/Evolucoes'
 import { Anexos } from '../components/Anexos'
+import { Orcamentos } from '../components/Orcamentos'
+import { Documentos } from '../components/Documentos'
 
-type Aba = 'dados' | 'anamnese' | 'odontograma' | 'evolucao' | 'anexos' | 'consultas'
+type Aba = 'dados' | 'anamnese' | 'odontograma' | 'evolucao' | 'orcamentos' | 'documentos' | 'anexos' | 'consultas'
 
 export function PacienteDetalhe(props: { id: number; voltar: () => void }) {
   const [p, setP] = useState<Paciente | null>(null)
@@ -95,6 +97,12 @@ export function PacienteDetalhe(props: { id: number; voltar: () => void }) {
         <button className={aba === 'evolucao' ? 'ativo' : ''} onClick={() => setAba('evolucao')}>
           Evolução
         </button>
+        <button className={aba === 'orcamentos' ? 'ativo' : ''} onClick={() => setAba('orcamentos')}>
+          Orçamentos e pagamentos
+        </button>
+        <button className={aba === 'documentos' ? 'ativo' : ''} onClick={() => setAba('documentos')}>
+          Receitas e atestados
+        </button>
         <button className={aba === 'anexos' ? 'ativo' : ''} onClick={() => setAba('anexos')}>
           Anexos
         </button>
@@ -137,6 +145,8 @@ export function PacienteDetalhe(props: { id: number; voltar: () => void }) {
         <Odontograma pacienteId={p.id} idade={p.nascimento ? Number(idade(p.nascimento).split(' ')[0]) : null} />
       )}
       {aba === 'evolucao' && <Evolucoes pacienteId={p.id} />}
+      {aba === 'orcamentos' && <Orcamentos paciente={p} />}
+      {aba === 'documentos' && <Documentos paciente={p} alergias={anamnese?.alertas ?? null} />}
       {aba === 'anexos' && <Anexos pacienteId={p.id} />}
 
       {aba === 'consultas' && (

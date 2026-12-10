@@ -1,4 +1,16 @@
 import type {
+  AtestadoDados,
+  Despesa,
+  DespesaInput,
+  Documento,
+  LinhaCarneLeao,
+  Orcamento,
+  OrcamentoInput,
+  PlanoPagamento,
+  ReceitaDados,
+  Recebimento,
+  RecebimentoInput,
+  ResumoFinanceiro,
   Anexo,
   Evolucao,
   OdontogramaItem,
@@ -40,8 +52,15 @@ interface ApiBruta {
     miniatura(id: number): Promise<string | null>
     exportar(id: number): Promise<boolean>
   }
+  pdf: {
+    abrir(tipo: TipoPdf, id: number): Promise<void>
+    salvar(tipo: TipoPdf, id: number): Promise<boolean>
+  }
+  exportarCarneLeao(de: string, ate: string): Promise<boolean>
   abrirPasta(pasta: string): Promise<string>
 }
+
+export type TipoPdf = 'orcamento' | 'recibo' | 'documento'
 
 declare global {
   interface Window {
@@ -116,6 +135,33 @@ export const api = {
     miniatura: (id: number) => chamar<string | null>(window.api.anexos.miniatura(id)),
     exportar: (id: number) => chamar<boolean>(window.api.anexos.exportar(id))
   },
+
+  orcamentos: (pacienteId: number) => r<Orcamento[]>('orcamentos', pacienteId),
+  salvarOrcamento: (pacienteId: number, d: OrcamentoInput, id?: number) => r<Orcamento>('salvarOrcamento', pacienteId, d, id),
+  aprovarOrcamento: (id: number, itens: number[], plano: PlanoPagamento) => r<Orcamento>('aprovarOrcamento', id, itens, plano),
+  mudarStatusOrcamento: (id: number, s: 'recusado' | 'cancelado' | 'aberto') => r<Orcamento>('mudarStatusOrcamento', id, s),
+  criarRecebimento: (d: RecebimentoInput) => r<Recebimento[]>('criarRecebimento', d),
+  listarRecebimentos: (de: string, ate: string) => r<Recebimento[]>('listarRecebimentos', de, ate),
+  recebimentosEmAtraso: () => r<Recebimento[]>('recebimentosEmAtraso'),
+  recebimentosDoPaciente: (pacienteId: number) => r<Recebimento[]>('recebimentosDoPaciente', pacienteId),
+  receber: (id: number, data: string, forma: string) => r<Recebimento>('receber', id, data, forma),
+  estornarRecebimento: (id: number) => r<Recebimento>('estornarRecebimento', id),
+  editarRecebimento: (id: number, d: { descricao: string; valor: number; vencimento: string; observacao: string | null }) =>
+    r<Recebimento>('editarRecebimento', id, d),
+  cancelarRecebimento: (id: number, cancelado = true) => r<Recebimento>('cancelarRecebimento', id, cancelado),
+  listarDespesas: (de: string, ate: string) => r<Despesa[]>('listarDespesas', de, ate),
+  salvarDespesa: (d: DespesaInput, id?: number) => r<Despesa>('salvarDespesa', d, id),
+  excluirDespesa: (id: number) => r<void>('excluirDespesa', id),
+  resumoFinanceiro: (de: string, ate: string) => r<ResumoFinanceiro>('resumoFinanceiro', de, ate),
+  carneLeao: (de: string, ate: string) => r<LinhaCarneLeao[]>('carneLeao', de, ate),
+  documentos: (pacienteId: number) => r<Documento[]>('documentos', pacienteId),
+  emitirDocumento: (pacienteId: number, tipo: 'receita' | 'atestado', dados: ReceitaDados | AtestadoDados) =>
+    r<Documento>('emitirDocumento', pacienteId, tipo, dados),
+  pdf: {
+    abrir: (tipo: TipoPdf, id: number) => chamar<void>(window.api.pdf.abrir(tipo, id)),
+    salvar: (tipo: TipoPdf, id: number) => chamar<boolean>(window.api.pdf.salvar(tipo, id))
+  },
+  exportarCarneLeao: (de: string, ate: string) => chamar<boolean>(window.api.exportarCarneLeao(de, ate)),
 
   backup: {
     estado: () => chamar<EstadoBackup>(window.api.backup.estado()),

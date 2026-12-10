@@ -1,6 +1,19 @@
 import { createHash, randomBytes } from 'crypto'
 import type { DB } from './db'
 import type {
+  AtestadoDados,
+  Despesa,
+  DespesaInput,
+  Documento,
+  LinhaCarneLeao,
+  Orcamento,
+  OrcamentoInput,
+  OrcamentoItem,
+  PlanoPagamento,
+  ReceitaDados,
+  Recebimento,
+  RecebimentoInput,
+  ResumoFinanceiro,
   Anexo,
   Evolucao,
   OdontogramaItem,
@@ -19,6 +32,7 @@ import type {
 } from '@shared/types'
 import { calcularAlertas } from '@shared/anamnese'
 import { PROCEDIMENTOS_PADRAO } from '@shared/odonto'
+import { calcularTotal, centavos, dividirParcelas, somarMeses } from '@shared/financeiro'
 
 const CONFIG_PADRAO: Configuracoes = {
   consultorio_nome: 'Clinical Dents',
@@ -27,6 +41,8 @@ const CONFIG_PADRAO: Configuracoes = {
   endereco: 'Av. Itacira, 2962, conjunto 804 - Planalto Paulista, São Paulo - SP, 04061-003',
   telefone: '',
   email: 'clinicaldents@gmail.com',
+  dentista_cpf: '',
+  cidade: 'São Paulo',
   duracao_padrao: 30,
   intervalo_agenda: 30,
   horarios: [
@@ -465,6 +481,365 @@ export class Repo {
   removerAnexo(id: number): void {
     this.db.prepare('UPDATE anexos SET removido = 1 WHERE id = ?').run(id)
     this.auditar('remover', 'anexos', id)
+  }
+
+  // ---------- Orçamentos ----------
+
+  orcamentos(pacienteId: number): Orcamento[] {
+    const lista = this.db
+      .prepare('SELECT * FROM orcamentos WHERE paciente_id = ? ORDER BY id DESC')
+      .all(pacienteId) as Omit<Orcamento, 'itens' | 'subtotal' | 'total'>[]
+    return lista.map((o) => this.completarOrcamento(o))
+  }
+
+  obterOrcamento(id: number): Orcamento {
+    const o = this.db.prepare('SELECT * FROM orcamentos WHERE id = ?').get(id) as
+      | Omit<Orcamento, 'itens' | 'subtotal' | 'total'>
+      | undefined
+    if (!o) throw new Error('Orçamento não encontrado.')
+    return this.completarOrcamento(o)
+  }
+
+  private completarOrcamento(o: Omit<Orcamento, 'itens' | 'subtotal' | 'total'>): Orcamento {
+    const itens = this.db
+      .prepare('SELECT * FROM orcamento_itens WHERE orcamento_id = ? ORDER BY dente = 0, dente, id')
+      .all(o.id) as OrcamentoItem[]
+    const contam = o.status === 'aprovado' ? itens.filter((i) => i.aprovado) : itens
+    const t = calcularTotal(contam, o.desconto_tipo, o.desconto)
+    return { ...o, itens, subtotal: t.subtotal, total: t.total }
+  }
+
+  salvarOrcamento(pacienteId: number, d: OrcamentoInput, id?: number): Orcamento {
+    if (!d.itens.length) throw new Error('Inclua pelo menos um item no orçamento.')
+    if (!d.validade) throw new Error('Informe a validade do orçamento.')
+    for (const i of d.itens) if (!i.descricao?.trim()) throw new Error('Todo item precisa de uma descrição.')
+    let novoId = id
+    this.db.transaction(() => {
+      const valores = [
+        d.validade,
+        d.desconto_tipo === 'percentual' ? 'percentual' : 'valor',
+        Math.max(0, Number(d.desconto) || 0),
+        normalizar(d.forma_pagamento),
+        normalizar(d.observacao)
+      ]
+      if (id) {
+        const atual = this.db.prepare('SELECT status FROM orcamentos WHERE id = ?').get(id) as { status: string } | undefined
+        if (atual?.status !== 'aberto') throw new Error('Só orçamentos em aberto podem ser editados.')
+        this.db
+          .prepare('UPDATE orcamentos SET validade = ?, desconto_tipo = ?, desconto = ?, forma_pagamento = ?, observacao = ? WHERE id = ?')
+          .run(...valores, id)
+        this.db.prepare('DELETE FROM orcamento_itens WHERE orcamento_id = ?').run(id)
+        this.auditar('atualizar', 'orcamentos', id)
+      } else {
+        novoId = Number(
+          this.db
+            .prepare(
+              'INSERT INTO orcamentos (paciente_id, validade, desconto_tipo, desconto, forma_pagamento, observacao) VALUES (?, ?, ?, ?, ?, ?)'
+            )
+            .run(pacienteId, ...valores).lastInsertRowid
+        )
+        this.auditar('criar', 'orcamentos', novoId)
+      }
+      const stmt = this.db.prepare(
+        `INSERT INTO orcamento_itens (orcamento_id, odontograma_item_id, procedimento_id, descricao, dente, faces, valor)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      for (const i of d.itens) {
+        stmt.run(novoId, i.odontograma_item_id ?? null, i.procedimento_id ?? null, i.descricao.trim(), i.dente || 0, i.faces ?? '', centavos(i.valor))
+      }
+    })()
+    return this.obterOrcamento(novoId!)
+  }
+
+  /**
+   * Aprova o orçamento (todos ou só alguns itens) e já lança as parcelas a receber.
+   */
+  aprovarOrcamento(id: number, itensAprovados: number[], plano: PlanoPagamento): Orcamento {
+    const o = this.obterOrcamento(id)
+    if (o.status !== 'aberto') throw new Error('Este orçamento não está em aberto.')
+    const aprovados = new Set(itensAprovados)
+    if (!o.itens.some((i) => aprovados.has(i.id))) throw new Error('Marque pelo menos um item aprovado.')
+    if (!plano.primeiro_vencimento) throw new Error('Informe a data do primeiro pagamento.')
+    this.db.transaction(() => {
+      const stmt = this.db.prepare('UPDATE orcamento_itens SET aprovado = ? WHERE id = ?')
+      for (const i of o.itens) stmt.run(aprovados.has(i.id) ? 1 : 0, i.id)
+      this.db
+        .prepare(`UPDATE orcamentos SET status = 'aprovado', aprovado_em = datetime('now','localtime') WHERE id = ?`)
+        .run(id)
+      const total = this.obterOrcamento(id).total
+      if (total > 0) {
+        this.lancarParcelas({
+          paciente_id: o.paciente_id,
+          orcamento_id: id,
+          descricao: `Orçamento nº ${id}`,
+          valor: total,
+          vencimento: plano.primeiro_vencimento,
+          parcelas: plano.parcelas,
+          pago: plano.entrada_paga,
+          forma: plano.forma,
+          observacao: null
+        })
+      }
+      this.auditar('aprovar', 'orcamentos', id, { itens: itensAprovados, plano })
+    })()
+    return this.obterOrcamento(id)
+  }
+
+  mudarStatusOrcamento(id: number, status: 'recusado' | 'cancelado' | 'aberto'): Orcamento {
+    const o = this.obterOrcamento(id)
+    if (status === 'aberto' && o.status !== 'recusado') throw new Error('Só um orçamento recusado pode ser reaberto.')
+    this.db.transaction(() => {
+      this.db.prepare('UPDATE orcamentos SET status = ? WHERE id = ?').run(status, id)
+      // Parcelas ainda não pagas deixam de ser cobradas; as pagas continuam no caixa.
+      if (status === 'cancelado') {
+        this.db.prepare('UPDATE recebimentos SET cancelado = 1 WHERE orcamento_id = ? AND pago_em IS NULL').run(id)
+      }
+      this.auditar(status, 'orcamentos', id)
+    })()
+    return this.obterOrcamento(id)
+  }
+
+  // ---------- Recebimentos ----------
+
+  private lancarParcelas(d: RecebimentoInput & { orcamento_id?: number | null }): number[] {
+    if (!d.descricao?.trim()) throw new Error('Informe a descrição.')
+    if (!(Number(d.valor) > 0)) throw new Error('Informe um valor maior que zero.')
+    if (!d.vencimento) throw new Error('Informe a data.')
+    const n = Math.max(1, Math.min(48, Math.floor(Number(d.parcelas) || 1)))
+    const valores = dividirParcelas(centavos(d.valor), n)
+    const hoje = this.hoje()
+    const stmt = this.db.prepare(
+      `INSERT INTO recebimentos (paciente_id, orcamento_id, descricao, valor, vencimento, pago_em, forma, parcela, observacao)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    const ids: number[] = []
+    valores.forEach((v, i) => {
+      const pago = i === 0 && d.pago
+      const r = stmt.run(
+        d.paciente_id ?? null,
+        d.orcamento_id ?? null,
+        d.descricao.trim(),
+        v,
+        somarMeses(d.vencimento, i),
+        pago ? hoje : null,
+        normalizar(d.forma),
+        n > 1 ? `${i + 1}/${n}` : null,
+        normalizar(d.observacao)
+      )
+      ids.push(Number(r.lastInsertRowid))
+    })
+    return ids
+  }
+
+  criarRecebimento(d: RecebimentoInput): Recebimento[] {
+    let ids: number[] = []
+    this.db.transaction(() => {
+      ids = this.lancarParcelas(d)
+      for (const id of ids) this.auditar('criar', 'recebimentos', id)
+    })()
+    return ids.map((id) => this.obterRecebimento(id))
+  }
+
+  obterRecebimento(id: number): Recebimento {
+    const r = this.db
+      .prepare('SELECT r.*, p.nome AS paciente_nome FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id WHERE r.id = ?')
+      .get(id) as Recebimento | undefined
+    if (!r) throw new Error('Lançamento não encontrado.')
+    return r
+  }
+
+  /** Lançamentos pagos no período, ou que vencem nele e ainda não foram pagos. */
+  listarRecebimentos(de: string, ate: string): Recebimento[] {
+    return this.db
+      .prepare(
+        `SELECT r.*, p.nome AS paciente_nome FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id
+         WHERE (r.pago_em BETWEEN ? AND ?) OR (r.pago_em IS NULL AND r.vencimento BETWEEN ? AND ?)
+         ORDER BY coalesce(r.pago_em, r.vencimento), r.id`
+      )
+      .all(de, ate, de, ate) as Recebimento[]
+  }
+
+  recebimentosEmAtraso(): Recebimento[] {
+    return this.db
+      .prepare(
+        `SELECT r.*, p.nome AS paciente_nome FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id
+         WHERE r.pago_em IS NULL AND r.cancelado = 0 AND r.vencimento < ? ORDER BY r.vencimento`
+      )
+      .all(this.hoje()) as Recebimento[]
+  }
+
+  recebimentosDoPaciente(pacienteId: number): Recebimento[] {
+    return this.db
+      .prepare(
+        `SELECT r.*, p.nome AS paciente_nome FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id
+         WHERE r.paciente_id = ? ORDER BY r.vencimento DESC, r.id DESC`
+      )
+      .all(pacienteId) as Recebimento[]
+  }
+
+  receber(id: number, data: string, forma: string): Recebimento {
+    const r = this.obterRecebimento(id)
+    if (r.cancelado) throw new Error('Este lançamento está cancelado.')
+    this.db.prepare('UPDATE recebimentos SET pago_em = ?, forma = ? WHERE id = ?').run(data || this.hoje(), normalizar(forma), id)
+    this.auditar('receber', 'recebimentos', id, { data, forma })
+    return this.obterRecebimento(id)
+  }
+
+  /** Desfaz um recebimento marcado por engano. */
+  estornarRecebimento(id: number): Recebimento {
+    this.db.prepare('UPDATE recebimentos SET pago_em = NULL WHERE id = ?').run(id)
+    this.auditar('estornar', 'recebimentos', id)
+    return this.obterRecebimento(id)
+  }
+
+  editarRecebimento(id: number, d: { descricao: string; valor: number; vencimento: string; observacao: string | null }): Recebimento {
+    const r = this.obterRecebimento(id)
+    if (r.pago_em) throw new Error('Lançamento já recebido: desfaça o recebimento antes de editar.')
+    if (!(Number(d.valor) > 0)) throw new Error('Informe um valor maior que zero.')
+    this.db
+      .prepare('UPDATE recebimentos SET descricao = ?, valor = ?, vencimento = ?, observacao = ? WHERE id = ?')
+      .run(d.descricao.trim() || r.descricao, centavos(d.valor), d.vencimento || r.vencimento, normalizar(d.observacao), id)
+    this.auditar('atualizar', 'recebimentos', id)
+    return this.obterRecebimento(id)
+  }
+
+  cancelarRecebimento(id: number, cancelado = true): Recebimento {
+    const r = this.obterRecebimento(id)
+    if (cancelado && r.pago_em) throw new Error('Lançamento já recebido: desfaça o recebimento antes de cancelar.')
+    this.db.prepare('UPDATE recebimentos SET cancelado = ? WHERE id = ?').run(cancelado ? 1 : 0, id)
+    this.auditar(cancelado ? 'cancelar' : 'reativar', 'recebimentos', id)
+    return this.obterRecebimento(id)
+  }
+
+  // ---------- Despesas ----------
+
+  listarDespesas(de: string, ate: string): Despesa[] {
+    return this.db.prepare('SELECT * FROM despesas WHERE data BETWEEN ? AND ? ORDER BY data, id').all(de, ate) as Despesa[]
+  }
+
+  salvarDespesa(d: DespesaInput, id?: number): Despesa {
+    if (!d.descricao?.trim()) throw new Error('Informe a descrição da despesa.')
+    if (!(Number(d.valor) > 0)) throw new Error('Informe um valor maior que zero.')
+    if (!d.data) throw new Error('Informe a data.')
+    const valores = [d.data, d.descricao.trim(), d.categoria || 'Outros', centavos(d.valor), d.dedutivel ? 1 : 0, normalizar(d.observacao)]
+    let novoId = id
+    if (id) {
+      this.db
+        .prepare('UPDATE despesas SET data = ?, descricao = ?, categoria = ?, valor = ?, dedutivel = ?, observacao = ? WHERE id = ?')
+        .run(...valores, id)
+      this.auditar('atualizar', 'despesas', id)
+    } else {
+      novoId = Number(
+        this.db
+          .prepare('INSERT INTO despesas (data, descricao, categoria, valor, dedutivel, observacao) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(...valores).lastInsertRowid
+      )
+      this.auditar('criar', 'despesas', novoId)
+    }
+    return this.db.prepare('SELECT * FROM despesas WHERE id = ?').get(novoId) as Despesa
+  }
+
+  excluirDespesa(id: number): void {
+    const d = this.db.prepare('SELECT * FROM despesas WHERE id = ?').get(id)
+    this.db.prepare('DELETE FROM despesas WHERE id = ?').run(id)
+    this.auditar('excluir', 'despesas', id, d)
+  }
+
+  // ---------- Resumo e Carnê-Leão ----------
+
+  resumoFinanceiro(de: string, ate: string): ResumoFinanceiro {
+    const um = (sql: string, ...a: unknown[]): number =>
+      centavos((this.db.prepare(sql).get(...a) as { v: number | null }).v ?? 0)
+    return {
+      recebido: um('SELECT sum(valor) AS v FROM recebimentos WHERE cancelado = 0 AND pago_em BETWEEN ? AND ?', de, ate),
+      a_receber: um(
+        'SELECT sum(valor) AS v FROM recebimentos WHERE cancelado = 0 AND pago_em IS NULL AND vencimento BETWEEN ? AND ?',
+        de,
+        ate
+      ),
+      em_atraso: um('SELECT sum(valor) AS v FROM recebimentos WHERE cancelado = 0 AND pago_em IS NULL AND vencimento < ?', this.hoje()),
+      despesas: um('SELECT sum(valor) AS v FROM despesas WHERE data BETWEEN ? AND ?', de, ate),
+      despesas_dedutiveis: um('SELECT sum(valor) AS v FROM despesas WHERE dedutivel = 1 AND data BETWEEN ? AND ?', de, ate)
+    }
+  }
+
+  /**
+   * Rendimentos recebidos de pessoas físicas no período, por quem pagou.
+   * Paciente com responsável cadastrado (menor de idade) → o responsável é o pagador.
+   */
+  carneLeao(de: string, ate: string): LinhaCarneLeao[] {
+    const linhas = this.db
+      .prepare(
+        `SELECT p.nome, p.cpf, p.responsavel_nome, p.responsavel_cpf, r.paciente_id, r.descricao, r.valor
+         FROM recebimentos r LEFT JOIN pacientes p ON p.id = r.paciente_id
+         WHERE r.cancelado = 0 AND r.pago_em BETWEEN ? AND ?`
+      )
+      .all(de, ate) as {
+      nome: string | null
+      cpf: string | null
+      responsavel_nome: string | null
+      responsavel_cpf: string | null
+      paciente_id: number | null
+      descricao: string
+      valor: number
+    }[]
+    const grupos = new Map<string, LinhaCarneLeao>()
+    for (const l of linhas) {
+      const temResp = !!(l.responsavel_nome && l.responsavel_nome.trim())
+      const pagadorNome = temResp ? l.responsavel_nome! : (l.nome ?? l.descricao)
+      const pagadorCpf = temResp ? l.responsavel_cpf : l.cpf
+      const chave = `${pagadorCpf ?? pagadorNome}|${l.paciente_id ?? l.descricao}`
+      const g = grupos.get(chave) ?? {
+        pagador_nome: pagadorNome,
+        pagador_cpf: pagadorCpf,
+        beneficiario_nome: l.nome ?? l.descricao,
+        beneficiario_cpf: l.cpf,
+        valor: 0,
+        pagamentos: 0
+      }
+      g.valor = centavos(g.valor + l.valor)
+      g.pagamentos++
+      grupos.set(chave, g)
+    }
+    return [...grupos.values()].sort((a, b) => a.pagador_nome.localeCompare(b.pagador_nome, 'pt-BR'))
+  }
+
+  // ---------- Documentos (receitas e atestados) ----------
+
+  documentos(pacienteId: number): Documento[] {
+    const linhas = this.db
+      .prepare('SELECT * FROM documentos WHERE paciente_id = ? ORDER BY id DESC')
+      .all(pacienteId) as { id: number; paciente_id: number; tipo: string; dados: string; criado_em: string }[]
+    return linhas.map((l) => ({ ...l, dados: JSON.parse(l.dados) }) as Documento)
+  }
+
+  obterDocumento(id: number): Documento {
+    const l = this.db.prepare('SELECT * FROM documentos WHERE id = ?').get(id) as
+      | { id: number; paciente_id: number; tipo: string; dados: string; criado_em: string }
+      | undefined
+    if (!l) throw new Error('Documento não encontrado.')
+    return { ...l, dados: JSON.parse(l.dados) } as Documento
+  }
+
+  emitirDocumento(pacienteId: number, tipo: 'receita' | 'atestado', dados: ReceitaDados | AtestadoDados): Documento {
+    if (tipo === 'receita') {
+      const r = dados as ReceitaDados
+      r.itens = r.itens.filter((i) => i.medicamento.trim())
+      if (!r.itens.length) throw new Error('Inclua pelo menos um medicamento.')
+    } else if (tipo === 'atestado') {
+      if (!(dados as AtestadoDados).texto?.trim()) throw new Error('O texto do atestado está vazio.')
+    } else throw new Error('Tipo de documento desconhecido.')
+    const id = Number(
+      this.db
+        .prepare('INSERT INTO documentos (paciente_id, tipo, dados) VALUES (?, ?, ?)')
+        .run(pacienteId, tipo, JSON.stringify(dados)).lastInsertRowid
+    )
+    this.auditar('emitir', 'documentos', id, { tipo })
+    return this.obterDocumento(id)
+  }
+
+  private hoje(): string {
+    return (this.db.prepare(`SELECT date('now','localtime') AS d`).get() as { d: string }).d
   }
 
   /** Chave aleatória dos anexos, guardada dentro do banco (que já é cifrado pela senha). */
