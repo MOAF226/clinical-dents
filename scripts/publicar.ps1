@@ -11,6 +11,11 @@ if (-not $env:GH_TOKEN) { throw 'Entre no GitHub CLI antes: gh auth login' }
 $versao = (Get-Content package.json -Raw | ConvertFrom-Json).version
 Write-Host "Publicando a versão $versao..."
 npm run build
+if ($LASTEXITCODE -ne 0) { throw 'Falhou ao compilar.' }
 npx electron-builder --win --publish always
+$saida = $LASTEXITCODE
 Remove-Item Env:GH_TOKEN
+if ($saida -ne 0) { throw "Falhou ao publicar (código $saida). Nada foi publicado." }
+gh release view "v$versao" -R MOAF226/clinical-dents-atualizacoes | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "O release v$versao não apareceu no GitHub." }
 Write-Host "Pronto: a versão $versao está publicada. Os computadores atualizam sozinhos em até 4 horas (ou ao abrir)."
