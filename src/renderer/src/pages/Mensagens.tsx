@@ -3,7 +3,7 @@ import type { CentralMensagens, Configuracoes, EstadoAgendaOnline, ItemMensagem,
 import { ROTULOS_MENSAGEM, linkEnvio, preencher } from '@shared/mensagens'
 import { api } from '../lib/api'
 import { dataBR, dataHoraBR } from '../lib/formato'
-import { confirmarPedidoNoWhatsApp } from '../lib/online'
+import { confirmarPedidoNoWhatsApp, enviarNoWhatsApp } from '../lib/online'
 
 type Tipo = ItemMensagem['tipo']
 type Aba = Tipo | 'online'
@@ -14,6 +14,7 @@ export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
   const [data, setData] = useState<string | undefined>()
   const [aba, setAba] = useState<Aba | null>(null)
   const [erro, setErro] = useState('')
+  const [dica, setDica] = useState('')
   const [pedidos, setPedidos] = useState<SolicitacaoOnline[]>([])
 
   async function carregar(d = data): Promise<void> {
@@ -34,18 +35,27 @@ export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
     confirmacao: central.confirmacoes,
     aniversario: central.aniversarios,
     retorno: central.retornos,
-    cobranca: central.cobrancas
+    cobranca: central.cobrancas,
+    pos_consulta: central.pos_consultas
   }
   const pendentes = (t: Aba): number =>
     t === 'online' ? pedidos.filter((p) => p.status === 'nova').length : listas[t].filter((i) => !i.enviada_em).length
 
   async function enviar(i: ItemMensagem, texto: string): Promise<void> {
     setErro('')
-    const url = linkEnvio(cfg!.whatsapp_modo, i.telefone, texto)
-    if (!url) return setErro(`${i.paciente_nome} não tem WhatsApp ou telefone válido no cadastro.`)
+    setDica('')
+    if (!linkEnvio(cfg!.whatsapp_modo, i.telefone, 'x')) return setErro(`${i.paciente_nome} não tem WhatsApp ou telefone válido no cadastro.`)
     try {
-      await api.abrirWhatsApp(url)
-      await api.registrarMensagem(i.paciente_id, i.tipo, i.referencia, texto)
+      const r = await enviarNoWhatsApp({
+        modo: cfg!.whatsapp_modo,
+        telefone: i.telefone,
+        tipo: i.tipo,
+        texto,
+        dados: i.dados,
+        agendamentoId: i.agendamento_id
+      })
+      setDica(r.aviso)
+      await api.registrarMensagem(i.paciente_id, i.tipo, i.referencia, r.texto)
       carregar()
     } catch (e) {
       setErro((e as Error).message)
@@ -70,7 +80,7 @@ export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
       </div>
 
       <div className="abas">
-        {(['online', 'confirmacao', 'aniversario', 'retorno', 'cobranca'] as Aba[]).map((t) => (
+        {(['online', 'confirmacao', 'pos_consulta', 'aniversario', 'retorno', 'cobranca'] as Aba[]).map((t) => (
           <button key={t} className={aba === t ? 'ativo' : ''} onClick={() => setAba(t)}>
             {t === 'online' ? 'Pedidos do site' : ROTULOS_MENSAGEM[t]} {pendentes(t) > 0 && <span className="selo">{pendentes(t)}</span>}
           </button>
@@ -82,6 +92,11 @@ export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
           {erro}
         </div>
       )}
+      {dica && (
+        <div className="dica-card" style={{ marginBottom: 12 }}>
+          {dica}
+        </div>
+      )}
 
       {aba === 'confirmacao' && (
         <div className="linha" style={{ marginBottom: 12 }}>
@@ -90,6 +105,11 @@ export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
           <span className="suave pequeno">(o padrão é o próximo dia de atendimento)</span>
         </div>
       )}
+      {aba === 'pos_consulta' && (
+        <p className="suave pequeno" style={{ marginTop: 0 }}>
+          Pacientes atendidos hoje e ontem (consulta marcada como atendida na agenda).
+        </p>
+      )}
       {aba === 'retorno' && (
         <p className="suave pequeno" style={{ marginTop: 0 }}>
           Pacientes atendidos há mais de {cfg.retorno_meses} meses e sem consulta marcada. O prazo muda em Configurações.
@@ -97,7 +117,7 @@ export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
       )}
 
       {aba === 'online' && (
-        <PedidosOnline cfg={cfg} pedidos={pedidos} recarregar={() => carregar()} setErro={setErro} abrirPaciente={props.abrirPaciente} />
+        <PedidosOnline cfg={cfg} pedidos={pedidos} recarregar={() => carregar()} setErro={setErro} setDica={setDica} abrirPaciente={props.abrirPaciente} />
       )}
 
       {aba !== 'online' && (
@@ -119,6 +139,7 @@ export function Mensagens(props: { abrirPaciente: (id: number) => void }) {
                 confirmacao: `Nenhuma consulta marcada para ${dataBR(central.data_confirmacao)}.`,
                 aniversario: 'Nenhum aniversariante hoje.',
                 retorno: 'Ninguém precisando de retorno agora.',
+                pos_consulta: 'Ninguém atendido hoje ou ontem.',
                 cobranca: 'Nenhuma parcela em atraso.'
               }[aba]
             }
@@ -135,6 +156,7 @@ function PedidosOnline(props: {
   pedidos: SolicitacaoOnline[]
   recarregar: () => void
   setErro: (e: string) => void
+  setDica: (e: string) => void
   abrirPaciente: (id: number) => void
 }) {
   const [estado, setEstado] = useState<EstadoAgendaOnline | null>(null)
@@ -158,7 +180,7 @@ function PedidosOnline(props: {
     props.setErro('')
     setOcupado(p.id)
     try {
-      await confirmarPedidoNoWhatsApp(p.id, p.paciente_id!, p.telefone)
+      props.setDica(await confirmarPedidoNoWhatsApp(p.id, p.paciente_id!, p.telefone, p.agendamento_id))
       props.recarregar()
     } catch (e) {
       props.setErro((e as Error).message)
@@ -175,13 +197,22 @@ function PedidosOnline(props: {
       const texto = preencher(props.cfg.mensagens[aceitar ? 'online_aceito' : 'online_recusado'], dados)
       if (aceitar) {
         const r = await api.aceitarSolicitacao(p.id)
-        await api.registrarMensagem(r.paciente_id, 'online_aceito', `pedido-${p.id}`, texto)
+        const env = await enviarNoWhatsApp({
+          modo: props.cfg.whatsapp_modo,
+          telefone: p.telefone,
+          tipo: 'online_aceito',
+          texto,
+          dados,
+          agendamentoId: r.agendamento_id
+        })
+        props.setDica(env.aviso)
+        await api.registrarMensagem(r.paciente_id, 'online_aceito', `pedido-${p.id}`, env.texto)
         await api.marcarPedidoVisto(p.id)
       } else {
         await api.recusarSolicitacao(p.id)
+        const url = linkEnvio(props.cfg.whatsapp_modo, p.telefone, texto)
+        if (url) await api.abrirWhatsApp(url)
       }
-      const url = linkEnvio(props.cfg.whatsapp_modo, p.telefone, texto)
-      if (url) await api.abrirWhatsApp(url)
       props.recarregar()
     } catch (e) {
       props.setErro((e as Error).message)
@@ -339,6 +370,8 @@ function LinhaMensagem(props: {
         <button className={`btn pequeno ${i.enviada_em ? '' : 'primario'}`} disabled={!i.telefone} onClick={() => props.aoEnviar(texto)}>
           {i.enviada_em ? 'Reenviar' : 'Enviar no WhatsApp'}
         </button>
+        {i.resposta_link === 'remarcar' && <span className="selo alerta">Pediu para remarcar pelo link</span>}
+        {i.resposta_link === 'confirmar' && i.status === 'confirmado' && <span className="selo verde">Confirmou pelo link</span>}
         {i.tipo === 'confirmacao' && (
           <button className={`btn pequeno ${i.status === 'confirmado' ? 'sel-verde' : ''}`} onClick={props.aoConfirmar} title="Marca a consulta como confirmada na agenda">
             {i.status === 'confirmado' ? '✓ Confirmada' : 'Paciente confirmou'}

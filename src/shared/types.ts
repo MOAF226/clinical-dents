@@ -108,7 +108,7 @@ export interface Configuracoes {
   // WhatsApp
   whatsapp_modo: 'web' | 'app'
   retorno_meses: number
-  mensagens: Record<'confirmacao' | 'aniversario' | 'retorno' | 'cobranca' | 'online_aceito' | 'online_recusado', string>
+  mensagens: Record<'confirmacao' | 'aniversario' | 'retorno' | 'cobranca' | 'pos_consulta' | 'online_aceito' | 'online_recusado', string>
   agenda_online: AgendaOnlineConfig
 }
 
@@ -413,7 +413,7 @@ export type Documento =
 // ---------- Fase 4: WhatsApp ----------
 
 export interface ItemMensagem {
-  tipo: 'confirmacao' | 'aniversario' | 'retorno' | 'cobranca'
+  tipo: 'confirmacao' | 'aniversario' | 'retorno' | 'cobranca' | 'pos_consulta'
   referencia: string // evita mandar a mesma mensagem duas vezes
   paciente_id: number
   paciente_nome: string
@@ -423,6 +423,7 @@ export interface ItemMensagem {
   dados: Record<string, string> // valores das variáveis do modelo
   agendamento_id?: number
   status?: StatusAgendamento
+  resposta_link?: 'confirmar' | 'remarcar' | 'cancelar' | null // o que o paciente respondeu pelo link
 }
 
 export interface CentralMensagens {
@@ -431,6 +432,14 @@ export interface CentralMensagens {
   aniversarios: ItemMensagem[]
   retornos: ItemMensagem[]
   cobrancas: ItemMensagem[]
+  pos_consultas: ItemMensagem[]
+}
+
+/** Resposta do paciente pelo link de confirmação (vem da página online). */
+export interface RespostaConvite {
+  agendamento_id: number
+  resposta: 'confirmar' | 'remarcar' | 'cancelar'
+  respondido_em: string
 }
 
 // ---------- Equipe: outros dentistas e acordos ----------

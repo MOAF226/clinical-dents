@@ -1,18 +1,27 @@
 // Modelos de mensagem do WhatsApp e montagem dos links de envio.
 
-export type TipoMensagem = 'confirmacao' | 'aniversario' | 'retorno' | 'cobranca' | 'online_aceito' | 'online_recusado'
+export type TipoMensagem =
+  | 'confirmacao'
+  | 'aniversario'
+  | 'retorno'
+  | 'cobranca'
+  | 'pos_consulta'
+  | 'online_aceito'
+  | 'online_recusado'
 
 export const MODELOS_PADRAO: Record<TipoMensagem, string> = {
   confirmacao:
-    'Olá, {nome}! Aqui é da {consultorio}. Passando para lembrar da sua consulta {quando}, às {hora}. Podemos confirmar? Se precisar remarcar, é só responder esta mensagem.',
+    'Olá, {nome}! Aqui é da {consultorio}. Passando para lembrar da sua consulta {quando}, às {hora}. Confirme, remarque ou cancele com um toque neste link: {link}',
   aniversario:
     'Feliz aniversário, {nome}! 🎉 Toda a equipe da {consultorio} deseja um dia muito especial e um sorriso cheio de saúde.',
   retorno:
     'Olá, {nome}! Aqui é da {consultorio}. Já faz {tempo} desde a sua última consulta. Que tal agendar uma revisão? É só responder esta mensagem com o melhor dia e horário.',
   cobranca:
     'Olá, {nome}! Aqui é da {consultorio}. Consta em aberto {descricao} no valor de {valor}, com vencimento em {vencimento}. Se já pagou, por favor desconsidere. Qualquer dúvida, estamos à disposição.',
+  pos_consulta:
+    'Olá, {nome}! Aqui é da {consultorio}. Obrigado pela visita {quando}! Foi um prazer cuidar do seu sorriso. Se sentir qualquer desconforto ou tiver alguma dúvida, é só responder esta mensagem.',
   online_aceito:
-    'Olá, {nome}! Aqui é da {consultorio}. Vimos que você agendou sua avaliação pelo nosso link: {quando}, às {hora}{dentista}. Contamos com a sua presença, vamos te esperar! Se precisar remarcar, é só responder esta mensagem.',
+    'Olá, {nome}! Aqui é da {consultorio}. Vimos que você agendou sua avaliação pelo nosso link: {quando}, às {hora}{dentista}. Contamos com a sua presença, vamos te esperar! Confirme, remarque ou cancele com um toque neste link: {link}',
   online_recusado:
     'Olá, {nome}! Aqui é da {consultorio}. Recebemos seu pedido de avaliação {quando}, às {hora}, mas esse horário não está mais disponível. Qual outro dia e horário fica bom para você?'
 }
@@ -22,16 +31,18 @@ export const ROTULOS_MENSAGEM: Record<TipoMensagem, string> = {
   aniversario: 'Aniversário',
   retorno: 'Lembrete de retorno',
   cobranca: 'Parcela em atraso',
+  pos_consulta: 'Pós-consulta',
   online_aceito: 'Agendado pelo site (confirmação)',
   online_recusado: 'Pedido online: pedir outro horário'
 }
 
 export const VARIAVEIS: Record<TipoMensagem, string[]> = {
-  confirmacao: ['{nome}', '{consultorio}', '{quando}', '{data}', '{hora}'],
+  confirmacao: ['{nome}', '{consultorio}', '{quando}', '{data}', '{hora}', '{link}'],
   aniversario: ['{nome}', '{consultorio}'],
   retorno: ['{nome}', '{consultorio}', '{tempo}', '{ultima}'],
   cobranca: ['{nome}', '{consultorio}', '{descricao}', '{valor}', '{vencimento}'],
-  online_aceito: ['{nome}', '{consultorio}', '{quando}', '{data}', '{hora}', '{dentista}'],
+  pos_consulta: ['{nome}', '{consultorio}', '{quando}', '{data}'],
+  online_aceito: ['{nome}', '{consultorio}', '{quando}', '{data}', '{hora}', '{dentista}', '{link}'],
   online_recusado: ['{nome}', '{consultorio}', '{quando}', '{data}', '{hora}']
 }
 
@@ -89,4 +100,61 @@ export function tempoDesde(dataISO: string, hojeISO: string): string {
   if (meses >= 24) return `${Math.floor(meses / 12)} anos`
   if (meses >= 12) return meses >= 18 ? 'mais de um ano e meio' : 'mais de um ano'
   return `${Math.max(1, meses)} ${meses === 1 ? 'mês' : 'meses'}`
+}
+
+/** Mensagens que levam o link de Confirmar / Preciso remarcar. */
+export const COM_LINK = new Set<string>(['confirmacao', 'online_aceito'])
+
+/**
+ * Põe o link de confirmação no texto. Se o modelo (salvo antes desta versão) não tem {link},
+ * o link vai no fim. Sem link (página online desligada), a frase com {link} sai do texto.
+ */
+export function aplicarLink(texto: string, link: string | null): string {
+  if (link) {
+    return texto.includes('{link}') ? texto.split('{link}').join(link) : `${texto.trimEnd()}\n\nConfirme, remarque ou cancele com um toque: ${link}`
+  }
+  // Sem página online: a frase do link vira o pedido de resposta de antes.
+  return texto
+    .replace(/[^.!?\n]*\{link\}[^.!?\n]*[.!?]?/g, ' Podemos confirmar? Se precisar remarcar, é só responder esta mensagem.')
+    .replace(/ {2,}/g, ' ')
+    .trim()
+}
+
+/** Pedaços que vão no card (imagem) que acompanha a mensagem. */
+export interface DadosCard {
+  tipo: 'confirmacao' | 'agendamento' | 'retorno' | 'aniversario' | 'pos_consulta'
+  nome: string
+  data?: string // "terça-feira, 15/12"
+  hora?: string
+  dentista?: string
+  tempo?: string
+  com_link?: boolean
+}
+
+const DIAS_CURTOS = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado']
+
+/** "terça-feira, 15/12" */
+export function dataCard(dataISO: string): string {
+  const [a, m, d] = dataISO.slice(0, 10).split('-').map(Number)
+  const dia = DIAS_CURTOS[new Date(a, m - 1, d).getDay()]
+  return `${dia.charAt(0).toUpperCase()}${dia.slice(1)}, ${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`
+}
+
+/** Qual card acompanha cada mensagem (cobrança e pedido recusado vão só com texto). */
+export function cardPara(tipo: string, dados: Record<string, string>, comLink: boolean): DadosCard | null {
+  const nome = dados.nome ?? ''
+  switch (tipo) {
+    case 'confirmacao':
+      return { tipo: 'confirmacao', nome, data: dados.dia || dados.data, hora: dados.hora, com_link: comLink }
+    case 'online_aceito':
+      return { tipo: 'agendamento', nome, data: dados.dia || dados.data, hora: dados.hora, dentista: dados.nome_dentista || undefined, com_link: comLink }
+    case 'retorno':
+      return { tipo: 'retorno', nome, tempo: dados.tempo }
+    case 'aniversario':
+      return { tipo: 'aniversario', nome }
+    case 'pos_consulta':
+      return { tipo: 'pos_consulta', nome }
+    default:
+      return null
+  }
 }

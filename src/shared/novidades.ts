@@ -9,6 +9,24 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    versao: '0.11.0',
+    data: '2026-12-11',
+    itens: [
+      {
+        titulo: 'Mensagens com card da Clinical Dents',
+        texto: 'Ao clicar em "Enviar no WhatsApp", o card da mensagem (confirmação, agendamento, retorno, aniversário ou pós-consulta) já sai preenchido com o nome, o dia e a hora, e fica copiado. Na conversa, aperte Ctrl+V para colar a imagem e depois Enter.'
+      },
+      {
+        titulo: 'Paciente confirma, remarca ou cancela com um toque',
+        texto: 'A confirmação de consulta leva um link. O paciente abre e escolhe Confirmar, Preciso remarcar ou Cancelar. A resposta chega sozinha em até 2 minutos: a consulta fica confirmada (ou cancelada) na agenda e aparece um aviso no computador. Precisa do agendamento online configurado.'
+      },
+      {
+        titulo: 'Nova mensagem: pós-consulta',
+        texto: 'Em Mensagens, a aba "Pós-consulta" lista quem foi atendido hoje e ontem, para agradecer a visita. O texto pode ser mudado em Configurações.'
+      }
+    ]
+  },
+  {
     versao: '0.10.1',
     data: '2026-12-11',
     itens: [

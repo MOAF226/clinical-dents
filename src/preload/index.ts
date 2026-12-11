@@ -36,6 +36,8 @@ const api = {
   },
   exportarCarneLeao: (de: string, ate: string) => ipcRenderer.invoke('financeiro:exportarCarneLeao', de, ate),
   abrirWhatsApp: (url: string) => ipcRenderer.invoke('shell:abrirWhatsApp', url),
+  copiarCard: (dados: unknown) => ipcRenderer.invoke('whatsapp:copiarCard', dados),
+  linkConfirmacao: (agendamentoId: number, tipo: string) => ipcRenderer.invoke('whatsapp:link', agendamentoId, tipo),
   abrirPasta: (pasta: string) => ipcRenderer.invoke('shell:abrirPasta', pasta),
   agendaOnline: {
     estado: () => ipcRenderer.invoke('agendaOnline:estado'),

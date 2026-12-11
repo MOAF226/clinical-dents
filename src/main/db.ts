@@ -263,6 +263,19 @@ const MIGRACOES: string[] = [
   // 8: quem fez cada ação (perfis de acesso)
   `
   ALTER TABLE auditoria ADD COLUMN usuario TEXT;
+  `,
+  // 9: links de confirmação enviados no WhatsApp (o paciente confirma ou pede para remarcar)
+  `
+  CREATE TABLE convites (
+    token TEXT PRIMARY KEY,
+    agendamento_id INTEGER NOT NULL REFERENCES agendamentos(id),
+    tipo TEXT NOT NULL,
+    criado_em TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+    expira_em TEXT NOT NULL,
+    resposta TEXT,
+    respondido_em TEXT
+  );
+  CREATE INDEX idx_convites_agendamento ON convites(agendamento_id);
   `
 ]
 

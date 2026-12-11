@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, Menu, nativeImage, net, Notification, shell, Tray } from 'electron'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { basename, dirname, join } from 'path'
 import { createHash } from 'crypto'
@@ -8,7 +8,9 @@ import { fazerBackup, listarBackups } from './backup'
 import { cifrarDados, decifrarArquivo, espelharAnexos, limparPasta } from './anexos'
 import { gerarPdf } from './pdf'
 import { htmlAtestado, htmlOrcamento, htmlReceita, htmlRecibo } from './documentos'
-import { contarPendentesRemotos, sincronizarAgenda, type Buscar } from './agendaOnline'
+import { contarPendentesRemotos, linkConfirmacao, sincronizarAgenda, type Buscar } from './agendaOnline'
+import { cardPng } from './cards'
+import type { DadosCard } from '@shared/mensagens'
 import type { EstadoAgendaOnline, EstadoApp, EstadoBackup, EstadoRede, Paciente, Perfil, UsuarioPublico } from '@shared/types'
 import { BLOQUEADO_SECRETARIA, CofreUsuarios, novaChaveMestra, podeGerenciar } from './usuarios'
 import {
@@ -147,9 +149,9 @@ let pendentesAvisados = 0
 
 const buscar: Buscar = (url, init) => net.fetch(url, init)
 
-function notificar(corpo: string): void {
+function notificar(corpo: string, titulo = 'Clinical Dents · agendamento online'): void {
   if (!Notification.isSupported()) return
-  const n = new Notification({ title: 'Clinical Dents · agendamento online', body: corpo })
+  const n = new Notification({ title: titulo, body: corpo })
   n.on('click', () => {
     if (janela) {
       if (janela.isMinimized()) janela.restore()
@@ -170,7 +172,19 @@ async function rodarAgenda(): Promise<void> {
       agendaOnline.url = ao?.url ?? ''
       if (!agendaOnline.url) return
       tokenMemoria = repo.tokenAgendaOnline()
-      const novas = await sincronizarAgenda(repo, buscar)
+      const { novas, respostas } = await sincronizarAgenda(repo, buscar)
+      for (const r of respostas) {
+        const quando = `${r.inicio.slice(8, 10)}/${r.inicio.slice(5, 7)} às ${r.inicio.slice(11, 16)}`
+        notificar(
+          r.resposta === 'confirmar'
+            ? `${r.nome} confirmou a consulta de ${quando} pelo link. Já está confirmada na agenda.`
+            : r.resposta === 'cancelar'
+              ? `${r.nome} cancelou a consulta de ${quando} pelo link. O horário ficou livre na agenda.`
+              : `${r.nome} pediu para remarcar a consulta de ${quando}. Chame no WhatsApp para combinar outro horário.`,
+          'Clinical Dents · resposta do paciente'
+        )
+      }
+      if (respostas.length) janela?.webContents.send('agenda-online:novas', 0)
       agendaOnline.ultima_sincronizacao = new Date().toISOString()
       agendaOnline.erro = null
       pendentesAvisados = 0
@@ -462,6 +476,14 @@ const ACOES: Record<string, Acao> = {
   'agendaOnline:estado': (): EstadoAgendaOnline => {
     const ao = exigirRepo().configuracoes().agenda_online
     return { ...agendaOnline, ativo: !!ao?.ativo, url: ao?.url ?? '' }
+  },
+  // Link de Confirmar / Preciso remarcar (só na central, que tem a chave da página).
+  'whatsapp:link': async (_u, agendamentoId: number, tipo: string): Promise<{ link: string | null; aviso: string | null }> => {
+    try {
+      return { link: await linkConfirmacao(exigirRepo(), buscar, Number(agendamentoId), String(tipo)), aviso: null }
+    } catch (e) {
+      return { link: null, aviso: `A mensagem vai sem o link de confirmação: ${(e as Error).message}` }
+    }
   },
   'agendaOnline:sincronizar': async (): Promise<EstadoAgendaOnline> => {
     exigirRepo()
@@ -881,6 +903,14 @@ function registrarIpc(): void {
       throw new Error(url.startsWith('whatsapp:') ? 'O aplicativo do WhatsApp não está instalado. Troque para WhatsApp Web em Configurações.' : 'Não foi possível abrir o navegador.')
     }
   })
+
+  // Card do WhatsApp: gerado neste computador e copiado para colar (Ctrl+V) na conversa.
+  ipcMain.handle('whatsapp:copiarCard', async (_e, dados: DadosCard) => {
+    const png = await cardPng(dados)
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })])
+    return true
+  })
+  ipcMain.handle('whatsapp:link', (_e, agendamentoId: number, tipo: string) => chamar('whatsapp:link', agendamentoId, tipo))
 
   ipcMain.handle('shell:abrirPasta', (_e, pasta: string) => shell.openPath(pasta))
 

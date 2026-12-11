@@ -109,8 +109,8 @@ export const TOURS: Record<string, Tour> = {
     id: 'mensagens',
     titulo: 'Mensagens no WhatsApp',
     passos: [
-      { tela: 'mensagens', alvo: { sel: '.abas' }, titulo: 'Tipos de mensagem', texto: 'Cada aba é uma lista do que enviar hoje: pedidos do site, confirmações, aniversários, retornos e cobranças.' },
-      { alvo: aba('Confirma'), titulo: 'Confirmação', texto: 'As consultas do próximo dia. Clique para abrir o WhatsApp com a mensagem já escrita: é só conferir e apertar enviar.' },
+      { tela: 'mensagens', alvo: { sel: '.abas' }, titulo: 'Tipos de mensagem', texto: 'Cada aba é uma lista do que enviar hoje: pedidos do site, confirmações, pós-consulta, aniversários, retornos e cobranças.' },
+      { alvo: aba('Confirma'), titulo: 'Confirmação', texto: 'As consultas do próximo dia. Clique para abrir o WhatsApp com a mensagem já escrita e o card copiado: aperte Ctrl+V para colar a imagem e depois Enter. O paciente confirma, remarca ou cancela pelo link, e a agenda se atualiza sozinha.' },
       { alvo: aba('Pedidos do site'), titulo: 'Pedidos do site', texto: 'Quem marcou pelo link. Os que caíram em horário livre já estão na agenda; falta só mandar a confirmação.' },
       { titulo: 'Os textos', texto: 'Os modelos das mensagens podem ser mudados em Configurações › Mensagens.' }
     ]
@@ -297,8 +297,8 @@ export const ARTIGOS: Artigo[] = [
     id: 'confirmar',
     pergunta: 'Como confirmar as consultas pelo WhatsApp?',
     resposta:
-      'Em Mensagens, aba Confirmação, aparecem as consultas do próximo dia de atendimento. Clique em cada uma: o WhatsApp abre com a mensagem pronta. Confira e aperte enviar.',
-    palavras: ['confirmar', 'confirmacao', 'whatsapp', 'zap', 'lembrete', 'avisar', 'mensagem'],
+      'Em Mensagens, aba Confirmação, aparecem as consultas do próximo dia de atendimento. Clique em cada uma: o WhatsApp abre com a mensagem pronta e o card já fica copiado. Aperte Ctrl+V para colar o card e depois Enter. A mensagem leva um link onde o paciente confirma, remarca ou cancela; a resposta chega sozinha na agenda em até 2 minutos.',
+    palavras: ['confirmar', 'confirmacao', 'whatsapp', 'zap', 'lembrete', 'avisar', 'mensagem', 'card', 'imagem', 'link', 'remarcar', 'cancelar'],
     tour: 'mensagens'
   },
   {

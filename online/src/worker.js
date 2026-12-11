@@ -3,6 +3,8 @@
 // O app do consultório publica aqui só os horários ocupados (sem nome de paciente) e puxa os
 // pedidos de avaliação feitos pela página pública. Depois de importados, os pedidos são apagados.
 import { paginaHtml } from './pagina.js'
+import { paginaConvite } from './convite.js'
+import { LOGO_AZUL } from './marca.js'
 
 const FUSO = 'America/Sao_Paulo'
 const MAX_POR_ORIGEM_DIA = 3
@@ -21,6 +23,14 @@ export default {
             'x-frame-options': 'SAMEORIGIN',
             'referrer-policy': 'no-referrer'
           }
+        })
+      }
+      const mc = url.pathname.match(/^\/c\/([A-Za-z0-9_-]{16,40})$/)
+      if (mc) return await rotaConvite(env, req, mc[1])
+      if (url.pathname === '/logo.png' && req.method === 'GET') {
+        const b64 = LOGO_AZUL.split(',')[1]
+        return new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), {
+          headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' }
         })
       }
       if (url.pathname === '/api/horarios' && req.method === 'GET') return json(await horarios(env, url))
@@ -238,5 +248,89 @@ async function rotaDoApp(env, req, url) {
     for (const id of (ids || []).slice(0, 200)) await env.DB.prepare('DELETE FROM solicitacoes WHERE id = ?').bind(String(id)).run()
     return { ok: true }
   }
+  if (url.pathname === '/api/app/convite' && req.method === 'PUT') {
+    const d = await req.json()
+    const token = String(d.token || '')
+    if (!/^[A-Za-z0-9_-]{16,40}$/.test(token)) throw new ErroHttp(400, 'Link inválido.')
+    const inicio = String(d.inicio || '').slice(0, 16)
+    const expira = String(d.expira_em || '').slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(inicio) || !/^\d{4}-\d{2}-\d{2}$/.test(expira)) throw new ErroHttp(400, 'Data inválida.')
+    const nome = String(d.nome || '').trim().split(/\s+/)[0].slice(0, 40)
+    const dentista = d.dentista ? String(d.dentista).slice(0, 80) : null
+    await limparConvites(env)
+    // Reenviar (consulta remarcada no consultório) atualiza dia e hora e zera a resposta antiga.
+    await env.DB.prepare(
+      `INSERT INTO convites (token, inicio, nome, dentista, expira_em) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(token) DO UPDATE SET
+         resposta = CASE WHEN convites.inicio = excluded.inicio THEN convites.resposta ELSE NULL END,
+         respondido_em = CASE WHEN convites.inicio = excluded.inicio THEN convites.respondido_em ELSE NULL END,
+         inicio = excluded.inicio, nome = excluded.nome, dentista = excluded.dentista, expira_em = excluded.expira_em`
+    )
+      .bind(token, inicio, nome, dentista, expira)
+      .run()
+    return { ok: true }
+  }
+  if (url.pathname === '/api/app/respostas' && req.method === 'GET') {
+    await limparConvites(env)
+    const r = await env.DB.prepare(
+      'SELECT token, resposta, respondido_em FROM convites WHERE resposta IS NOT NULL AND recebido = 0 ORDER BY respondido_em'
+    ).all()
+    return { respostas: r.results || [] }
+  }
+  if (url.pathname === '/api/app/respostas-recebidas' && req.method === 'POST') {
+    const { itens } = await req.json()
+    for (const it of (itens || []).slice(0, 200)) {
+      // Só marca se o paciente não mudou de ideia nesse meio tempo.
+      await env.DB.prepare('UPDATE convites SET recebido = 1 WHERE token = ? AND respondido_em = ?')
+        .bind(String(it.token), String(it.respondido_em))
+        .run()
+    }
+    return { ok: true }
+  }
   throw new ErroHttp(404, 'Não encontrado.')
+}
+
+// ---------- Link de confirmação (Confirmar / Remarcar / Cancelar) ----------
+
+async function limparConvites(env) {
+  await env.DB.prepare('DELETE FROM convites WHERE expira_em < ?').bind(agoraSP().slice(0, 10)).run()
+}
+
+const CABECALHOS_CONVITE = {
+  'content-type': 'text/html; charset=utf-8',
+  'cache-control': 'no-store',
+  'content-security-policy':
+    "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:",
+  'x-frame-options': 'DENY',
+  'referrer-policy': 'no-referrer',
+  'x-robots-tag': 'noindex'
+}
+
+async function rotaConvite(env, req, token) {
+  const c = await env.DB.prepare('SELECT token, inicio, nome, dentista, expira_em, resposta FROM convites WHERE token = ?').bind(token).first()
+  const valido = c && c.expira_em >= agoraSP().slice(0, 10)
+  const pubTxt = await lerEstado(env, 'publico')
+  const clinica = pubTxt ? JSON.parse(pubTxt).clinica || {} : {}
+  const origem = new URL(req.url).origin
+  if (req.method === 'GET') {
+    return new Response(paginaConvite(valido ? c : null, clinica, origem), { headers: CABECALHOS_CONVITE })
+  }
+  if (req.method === 'POST') {
+    if (!valido) return json({ erro: 'Este link expirou. Fale com a clínica pelo WhatsApp.' }, 410)
+    // Depois do horário da consulta não dá mais para responder.
+    if (c.inicio <= agoraSP()) return json({ erro: 'O horário desta consulta já passou.' }, 409)
+    let d
+    try {
+      d = await req.json()
+    } catch {
+      return json({ erro: 'Pedido inválido.' }, 400)
+    }
+    const acao = String(d.acao || '')
+    if (!['confirmar', 'remarcar', 'cancelar'].includes(acao)) return json({ erro: 'Opção inválida.' }, 400)
+    await env.DB.prepare('UPDATE convites SET resposta = ?, respondido_em = ?, recebido = 0 WHERE token = ?')
+      .bind(acao, new Date().toISOString(), token)
+      .run()
+    return json({ ok: true, resposta: acao })
+  }
+  return json({ erro: 'Não encontrado.' }, 404)
 }

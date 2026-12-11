@@ -1,3 +1,4 @@
+import type { DadosCard } from '@shared/mensagens'
 import type {
   Perfil,
   UsuarioPublico,
@@ -78,6 +79,8 @@ interface ApiBruta {
   }
   exportarCarneLeao(de: string, ate: string): Promise<boolean>
   abrirWhatsApp(url: string): Promise<void>
+  copiarCard(dados: DadosCard): Promise<boolean>
+  linkConfirmacao(agendamentoId: number, tipo: string): Promise<{ link: string | null; aviso: string | null }>
   abrirPasta(pasta: string): Promise<string>
   agendaOnline: {
     estado(): Promise<EstadoAgendaOnline>
@@ -228,6 +231,9 @@ export const api = {
   mensagensDoPaciente: (pacienteId: number) =>
     r<{ tipo: string; texto: string; canal: string; enviado_em: string }[]>('mensagensDoPaciente', pacienteId),
   abrirWhatsApp: (url: string) => chamar<void>(window.api.abrirWhatsApp(url)),
+  copiarCard: (dados: DadosCard) => chamar<boolean>(window.api.copiarCard(dados)),
+  linkConfirmacao: (agendamentoId: number, tipo: string) =>
+    chamar<{ link: string | null; aviso: string | null }>(window.api.linkConfirmacao(agendamentoId, tipo)),
 
   solicitacoesOnline: (apenasNovas = false) => r<SolicitacaoOnline[]>('solicitacoesOnline', apenasNovas),
   aceitarSolicitacao: (id: number) =>

@@ -12,3 +12,16 @@ CREATE TABLE IF NOT EXISTS solicitacoes (
   origem TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sol_origem ON solicitacoes(origem, criado_em);
+-- Links de confirmação de consulta (um por consulta). Só primeiro nome, dia, hora e dentista;
+-- apagados no dia seguinte ao da consulta.
+CREATE TABLE IF NOT EXISTS convites (
+  token TEXT PRIMARY KEY,
+  inicio TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  dentista TEXT,
+  expira_em TEXT NOT NULL,
+  resposta TEXT,
+  respondido_em TEXT,
+  recebido INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_convites_expira ON convites(expira_em);

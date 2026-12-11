@@ -39,7 +39,7 @@ import type {
 } from '@shared/types'
 import { calcularAlertas } from '@shared/anamnese'
 import { PROCEDIMENTOS_PADRAO } from '@shared/odonto'
-import { MODELOS_PADRAO, digitosTelefone, primeiroNome, quando, tempoDesde } from '@shared/mensagens'
+import { MODELOS_PADRAO, dataCard, digitosTelefone, primeiroNome, quando, tempoDesde } from '@shared/mensagens'
 import { calcularTotal, centavos, dividirParcelas, somarMeses } from '@shared/financeiro'
 
 const CONFIG_PADRAO: Configuracoes = {
@@ -1141,10 +1141,31 @@ export class Repo {
       ...base('confirmacao', `${g.ag_id}@${g.inicio}`, g, {
         quando: quando(alvo, hoje),
         data: `${alvo.slice(8, 10)}/${alvo.slice(5, 7)}`,
-        hora: g.inicio.slice(11, 16)
+        hora: g.inicio.slice(11, 16),
+        dia: dataCard(alvo)
       }),
       agendamento_id: g.ag_id,
-      status: g.status
+      status: g.status,
+      resposta_link: this.respostaConvite(g.ag_id)
+    }))
+
+    // Pós-consulta: quem foi atendido hoje ou ontem.
+    const ontem = (this.db.prepare(`SELECT date(?, '-1 day') AS d`).get(hoje) as { d: string }).d
+    const pos_consultas = (
+      this.db
+        .prepare(
+          `SELECT g.id AS ag_id, g.inicio, p.id, p.nome, p.whatsapp, p.telefone, p.whatsapp_optin
+           FROM agendamentos g JOIN pacientes p ON p.id = g.paciente_id
+           WHERE substr(g.inicio, 1, 10) IN (?, ?) AND g.status = 'atendido' ORDER BY g.inicio DESC`
+        )
+        .all(hoje, ontem) as (P & { ag_id: number; inicio: string })[]
+    ).map((g) => ({
+      ...base('pos_consulta', `${g.ag_id}`, g, {
+        quando: g.inicio.slice(0, 10) === hoje ? 'hoje' : 'ontem',
+        data: `${g.inicio.slice(8, 10)}/${g.inicio.slice(5, 7)}`,
+        hora: g.inicio.slice(11, 16)
+      }),
+      agendamento_id: g.ag_id
     }))
 
     const aniversarios = (
@@ -1192,7 +1213,7 @@ export class Repo {
       })
     )
 
-    return { data_confirmacao: alvo, confirmacoes, aniversarios, retornos, cobrancas }
+    return { data_confirmacao: alvo, confirmacoes, aniversarios, retornos, cobrancas, pos_consultas }
   }
 
   registrarMensagem(pacienteId: number, tipo: string, referencia: string, texto: string, canal = 'manual'): void {
@@ -1399,6 +1420,74 @@ export class Repo {
     this.auditar('recusar', 'solicitacoes_online', id)
   }
 
+  // ---------- Links de confirmação (Confirmar / Preciso remarcar) ----------
+
+  /** Última resposta do paciente pelo link para esta consulta. */
+  respostaConvite(agendamentoId: number): 'confirmar' | 'remarcar' | 'cancelar' | null {
+    const r = this.db
+      .prepare(`SELECT resposta FROM convites WHERE agendamento_id = ? AND resposta IS NOT NULL ORDER BY respondido_em DESC LIMIT 1`)
+      .get(agendamentoId) as { resposta: 'confirmar' | 'remarcar' | 'cancelar' } | undefined
+    return r?.resposta ?? null
+  }
+
+  /** Link ainda válido desta consulta (reenviar usa o mesmo). */
+  conviteValido(agendamentoId: number, inicio: string): string | null {
+    const r = this.db
+      .prepare(`SELECT token FROM convites WHERE agendamento_id = ? AND expira_em >= ? ORDER BY criado_em DESC LIMIT 1`)
+      .get(agendamentoId, inicio.slice(0, 10)) as { token: string } | undefined
+    return r?.token ?? null
+  }
+
+  /** O mínimo que vai para a página do link: primeiro nome, dia, hora e dentista. */
+  dadosConvite(agendamentoId: number): { inicio: string; nome: string; dentista: string | null; status: string } {
+    const g = this.db
+      .prepare(
+        `SELECT g.inicio, g.status, p.nome, pr.nome AS dentista FROM agendamentos g
+         JOIN pacientes p ON p.id = g.paciente_id LEFT JOIN profissionais pr ON pr.id = g.profissional_id
+         WHERE g.id = ?`
+      )
+      .get(agendamentoId) as { inicio: string; status: string; nome: string; dentista: string | null } | undefined
+    if (!g) throw new Error('Consulta não encontrada.')
+    return { inicio: g.inicio, nome: primeiroNome(g.nome), dentista: g.dentista, status: g.status }
+  }
+
+  registrarConvite(token: string, agendamentoId: number, tipo: string, expira: string): void {
+    this.db
+      .prepare('INSERT INTO convites (token, agendamento_id, tipo, expira_em) VALUES (?, ?, ?, ?)')
+      .run(token, agendamentoId, tipo, expira)
+  }
+
+  /**
+   * Respostas que chegaram da página. "Confirmar" marca a consulta como confirmada.
+   * Devolve o que mudou, para avisar a recepção.
+   */
+  aplicarRespostas(
+    lista: { token: string; resposta: string; respondido_em: string }[]
+  ): { nome: string; inicio: string; resposta: 'confirmar' | 'remarcar' | 'cancelar' }[] {
+    const avisos: { nome: string; inicio: string; resposta: 'confirmar' | 'remarcar' | 'cancelar' }[] = []
+    const antes = this.usuarioAtual
+    this.usuarioAtual = 'link do WhatsApp'
+    try {
+      for (const r of lista) {
+        if (r.resposta !== 'confirmar' && r.resposta !== 'remarcar' && r.resposta !== 'cancelar') continue
+        const c = this.db.prepare('SELECT agendamento_id, resposta, respondido_em FROM convites WHERE token = ?').get(r.token) as
+          | { agendamento_id: number; resposta: string | null; respondido_em: string | null }
+          | undefined
+        if (!c || (c.resposta === r.resposta && c.respondido_em === r.respondido_em)) continue
+        this.db.prepare('UPDATE convites SET resposta = ?, respondido_em = ? WHERE token = ?').run(r.resposta, r.respondido_em, r.token)
+        const g = this.dadosConvite(c.agendamento_id)
+        if (r.resposta === 'confirmar' && g.status === 'agendado') this.mudarStatus(c.agendamento_id, 'confirmado')
+        if (r.resposta === 'remarcar' && g.status === 'confirmado') this.mudarStatus(c.agendamento_id, 'agendado')
+        if (r.resposta === 'cancelar' && (g.status === 'agendado' || g.status === 'confirmado')) this.mudarStatus(c.agendamento_id, 'cancelado')
+        this.auditar(`${r.resposta}_pelo_link`, 'agendamentos', c.agendamento_id)
+        avisos.push({ nome: g.nome, inicio: g.inicio, resposta: r.resposta })
+      }
+    } finally {
+      this.usuarioAtual = antes
+    }
+    return avisos
+  }
+
   /** Dados para o texto do WhatsApp de resposta ao pedido. */
   dadosRespostaOnline(id: number): Record<string, string> {
     const s = this.db
@@ -1415,7 +1504,9 @@ export class Repo {
       quando: quando(data, this.hoje()),
       data: `${data.slice(8, 10)}/${data.slice(5, 7)}`,
       hora: s.inicio.slice(11, 16),
-      dentista: s.dentista ? ` com ${s.dentista}` : ''
+      dentista: s.dentista ? ` com ${s.dentista}` : '',
+      dia: dataCard(data),
+      nome_dentista: s.dentista ?? ''
     }
   }
 

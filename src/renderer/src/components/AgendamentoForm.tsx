@@ -39,13 +39,14 @@ export function AgendamentoForm(props: {
   const [sugestoes, setSugestoes] = useState<PacienteResumo[]>([])
   const [novoPaciente, setNovoPaciente] = useState(false)
   const [erro, setErro] = useState('')
+  const [dica, setDica] = useState('')
   const [avisadoEm, setAvisadoEm] = useState(a?.online_avisado_em ?? null)
 
   async function confirmarSite(): Promise<void> {
     if (!a?.online_id || !a.paciente_id) return
     setErro('')
     try {
-      await confirmarPedidoNoWhatsApp(a.online_id, a.paciente_id, paciente?.tel)
+      setDica(await confirmarPedidoNoWhatsApp(a.online_id, a.paciente_id, paciente?.tel, a.id))
       setAvisadoEm(new Date().toISOString())
     } catch (e) {
       setErro((e as Error).message)
@@ -246,6 +247,11 @@ export function AgendamentoForm(props: {
                 Pedir confirmação no WhatsApp
               </a>
             )}
+          </div>
+        )}
+        {dica && (
+          <div className="dica-card" style={{ marginTop: 12 }}>
+            {dica}
           </div>
         )}
         {erro && (

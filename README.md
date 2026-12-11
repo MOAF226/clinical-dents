@@ -110,3 +110,13 @@ O código fica em github.com/MOAF226/clinical-dents (privado). Para instalar a v
   se ninguém clicar, instala ao fechar. Configurações › Versão do sistema mostra a versão e "Procurar atualização agora".
 - Publicar uma versão: suba "version" no package.json, adicione a entrada em src/shared/novidades.ts e rode
   scripts\publicar.ps1 no PC (precisa do GitHub CLI logado: winget install GitHub.cli ; gh auth login).
+
+## 0.11.0: cards e link de confirmação no WhatsApp
+
+- Cada mensagem (menos cobrança e "pedir outro horário") gera um card 1080 × 1350 no visual dos cards do Gerador de Posts
+  (`src/main/cards.ts`) e copia para a área de transferência: na conversa, Ctrl+V e Enter.
+- Confirmação de consulta e "agendado pelo site" levam um link `<página>/c/<código>` com Confirmar, Preciso remarcar e Cancelar.
+  Sobe só o primeiro nome, dia, hora e dentista; o Worker apaga no dia seguinte ao da consulta. A resposta desce na sincronização
+  (a cada 2 min): confirmar marca "confirmado", cancelar marca "cancelado", remarcar só avisa. Tabela local `convites`.
+- Aba nova "Pós-consulta" em Mensagens (atendidos hoje e ontem).
+- Worker: tabela `convites` (está no `schema.sql`; rodar o arquivo de novo com `--remote` é seguro) e `npx wrangler deploy`.
