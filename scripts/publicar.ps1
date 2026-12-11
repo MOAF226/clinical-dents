@@ -12,6 +12,12 @@ $versao = (Get-Content package.json -Raw | ConvertFrom-Json).version
 Write-Host "Publicando a versão $versao..."
 npm run build
 if ($LASTEXITCODE -ne 0) { throw 'Falhou ao compilar.' }
+# Cria o release antes: o electron-builder envia os arquivos em paralelo e, sem release, às vezes cria dois ao mesmo tempo.
+gh release view "v$versao" -R MOAF226/clinical-dents-atualizacoes 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) {
+  gh release create "v$versao" -R MOAF226/clinical-dents-atualizacoes --title "Clinical Dents $versao" --notes "Versão $versao do Clinical Dents."
+  if ($LASTEXITCODE -ne 0) { Remove-Item Env:GH_TOKEN; throw 'Não consegui criar o release no GitHub.' }
+}
 npx electron-builder --win --publish always
 $saida = $LASTEXITCODE
 Remove-Item Env:GH_TOKEN

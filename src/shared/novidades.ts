@@ -9,6 +9,16 @@ export interface Novidade {
 
 export const NOVIDADES: Novidade[] = [
   {
+    versao: '0.10.1',
+    data: '2026-12-11',
+    itens: [
+      {
+        titulo: 'Primeira atualização automática',
+        texto: 'Esta versão chegou sozinha pela internet. Daqui para frente, toda novidade aparece assim: baixa sem atrapalhar e você só clica no aviso verde.'
+      }
+    ]
+  },
+  {
     versao: '0.10.0',
     data: '2026-12-10',
     itens: [
